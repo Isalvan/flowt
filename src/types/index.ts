@@ -24,6 +24,9 @@ export interface TicketScanResult {
   diferencia: number;
 }
 
+/** Kind of item the movement is for the Spanish income tax return (catalog in tracker-backend/prompts/renta.json). */
+export type RentaTipo = 'intereses' | 'dividendos' | 'venta_inversion' | 'compra_inversion' | 'pension' | 'donativo' | 'sindicato' | 'colegio' | 'alquiler' | 'otro';
+
 export interface Movimiento {
   id: string;
   tipo: 'gasto' | 'ingreso';
@@ -41,6 +44,12 @@ export interface Movimiento {
   categoria?: string;
   categoria_sugerida?: string;
   categoria_confianza?: 'alta' | 'media' | 'baja';
+  /** The user's own Renta mark: a type, or «no» to drop a suggestion. Always wins over renta_sugerida. */
+  renta?: RentaTipo | 'no';
+  /** Gemini's Renta suggestion. */
+  renta_sugerida?: RentaTipo;
+  /** Gemini has already looked at this movement for the Renta. */
+  renta_revisada?: boolean;
   compensaciones_descartadas?: string[];
   duplicados_descartados?: string[];
   reparto_aplicado?: {

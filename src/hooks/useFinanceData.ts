@@ -19,7 +19,7 @@ import {
   type Transaction,
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import { type Movimiento, type Hucha, type Suscripcion, type PendingEmail, type CorreoHistorico } from '../types';
+import { type Movimiento, type Hucha, type Suscripcion, type PendingEmail, type CorreoHistorico, type RentaTipo } from '../types';
 import { usePrivacy } from '../context/PrivacyContext';
 import { crearRetiradaEfectivo, cuentaEnEstadisticas } from '../utils/movements';
 import { parseMovimientoDate } from '../utils/periodStats';
@@ -29,6 +29,7 @@ import { sanitizeConcepto } from '../utils/sanitize';
 import { isAllowedUser } from '../shared/allowedUsers';
 import { tryEditReviewedMovement } from '../utils/reviewApi';
 import { compensationUpdates, unlinkCompensationUpdates, validCategory as validCatalogCategory } from '../utils/movementSuggestions';
+import { isRentaTipo } from '../utils/renta';
 
 import { sortDemoMovements } from '../utils/demoData';
 import { useFeedback } from './finance/useFeedback';
@@ -544,6 +545,33 @@ export const useFinanceData = (forceDemo = false) => {
       showToast('Categoría confirmada', 'success');
     } catch (error) {
       showToast('No se ha podido guardar la categoría', 'error');
+      throw error;
+    }
+  };
+
+  /** The user's Renta mark: a type, «no» to drop a suggestion, or null to go back to the suggestion. */
+  const handleUpdateMovimientoRenta = async (movId: string, renta: RentaTipo | 'no' | null) => {
+    try {
+      if (renta !== null && renta !== 'no' && !isRentaTipo(renta)) throw new Error('Tipo de Renta no válido');
+      if (!isFirebaseConfigured) {
+        saveDemoState(movimientos.map(m => {
+          if (m.id !== movId) return m;
+          const next = { ...m };
+          if (renta === null) delete next.renta; else next.renta = renta;
+          return next;
+        }), huchas, suscripciones, userStats || { total_ingresos: 0, total_gastos: 0 });
+      } else {
+        if (!user) throw new Error('Inicia sesión para guardar');
+        await runTransaction(db, async transaction => {
+          const ref = doc(db, 'movimientos', movId);
+          const snap = await transaction.get(ref);
+          if (!snap.exists() || snap.data().id_propietario !== user.uid) throw new Error('Movimiento no válido');
+          transaction.update(ref, { renta: renta === null ? deleteField() : renta, updated_at: serverTimestamp() });
+        });
+      }
+      showToast(renta === 'no' ? 'Quitado de la Renta' : renta === null ? 'Marca de la Renta quitada' : 'Marcado para la Renta', 'success');
+    } catch (error) {
+      showToast('No se ha podido guardar la marca de la Renta', 'error');
       throw error;
     }
   };
@@ -1466,6 +1494,7 @@ export const useFinanceData = (forceDemo = false) => {
     handlePrestamo,
     handleUpdateMovimientoConcepto,
     handleUpdateMovimientoCategoria,
+    handleUpdateMovimientoRenta,
     handleDismissCompensation,
     dismissDuplicate,
     handleConvertMovimiento,

@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { ArrowUpRight, ArrowDownRight, Edit, Check, X, ShieldCheck, RefreshCw, Calendar, Banknote, Trash2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { type Movimiento } from '../../types';
+import { RentaPicker, type RentaSave } from '../dashboard/RentaPicker';
 import { CategoryPicker } from '../dashboard/CategoryPicker';
 import { matchesHistoryMovement, type HistoryFilter } from '../../utils/historySearch';
 
@@ -16,6 +17,7 @@ interface HistoryModalProps {
   loadOlderMovements: () => Promise<void>;
   onUpdateConcepto: (movId: string, newConcepto: string) => Promise<void>;
   onUpdateCategoria?: (id: string, categoria: string) => Promise<void>;
+  onUpdateRenta?: RentaSave;
   onUnlink: (mov: Movimiento) => Promise<void>;
   onDeleteMovimiento: (mov: Movimiento) => void;
 }
@@ -23,7 +25,7 @@ interface HistoryModalProps {
 export const HistoryModal: React.FC<HistoryModalProps> = ({
   isOpen, onClose, chartMovements, olderMovements, olderMovementsLoading,
   olderMovementsLoaded, olderMovementsError, loadOlderMovements,
-  onUpdateConcepto, onUpdateCategoria, onUnlink, onDeleteMovimiento,
+  onUpdateConcepto, onUpdateCategoria, onUpdateRenta, onUnlink, onDeleteMovimiento,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<HistoryFilter>('all');
@@ -145,6 +147,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                       </div>
                     )}
                     {onUpdateCategoria && <CategoryPicker movimiento={m} onSave={onUpdateCategoria} />}
+                    {onUpdateRenta && <RentaPicker movimiento={m} onSave={onUpdateRenta} />}
                     <div className="flex items-center flex-wrap gap-x-2 gap-y-1 mt-1 text-[10px] text-ink-soft">
                       <span className="flex items-center gap-1"><Calendar size={10} />{formatDate(m.fecha_operacion)}</span>
                       {isLinked && (

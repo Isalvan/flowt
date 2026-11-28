@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, CalendarClock, Check, ChevronDown, Coins, Dices, Fingerprint, Landmark, LineChart, Lock, Percent, PieChart, Plus, ScanLine, TrendingUp, Waypoints } from "lucide-react";
+import { BarChart3, CalendarClock, Check, ChevronDown, Coins, Dices, FileText, Fingerprint, Landmark, LineChart, Lock, Percent, PieChart, Plus, ScanLine, TrendingUp, Waypoints } from "lucide-react";
 import type { Hucha, Movimiento, Suscripcion } from "../../types";
 import { usePrivacy } from "../../context/PrivacyContext";
 import { groupMovementsByMonth, parseMovimientoDate } from "../../utils/periodStats";
@@ -18,6 +18,8 @@ import { MoreActionsMenu } from "./MoreActionsMenu";
 import { PredictiveChart } from "./LazyCharts";
 import { MoneyFlowCard } from "./MoneyFlowCard";
 import { PersonalInflationCard } from "./PersonalInflationCard";
+import { RentaCard } from "./RentaCard";
+import type { RentaSave } from "./RentaPicker";
 import { ServiceIcon } from "./ServiceIcon";
 import { MoreAnalysis } from "./MoreAnalysis";
 import { PHONE_QUERY, useMediaQuery } from "../../hooks/useMediaQuery";
@@ -68,6 +70,7 @@ interface DashboardViewProps {
   chartData: ChartDatum[];
   onUpdateConcepto: (id: string, concepto: string) => void;
   onUpdateCategoria?: (id: string, categoria: string) => Promise<void>;
+  onUpdateRenta?: RentaSave;
   onAcceptCompensation?: (base: Movimiento, allocations: { mov: Movimiento; importe: number }[]) => Promise<void>;
   onDismissCompensation?: (ingresoId: string, gastoId: string) => Promise<void>;
   onDismissDuplicate?: (aId: string, bId: string) => Promise<void>;
@@ -97,6 +100,9 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
   // On a phone, Inicio keeps what you check daily on top and folds the analysis cards.
   const isPhone = useMediaQuery(PHONE_QUERY);
   // `movimientos` only holds the latest few; the pace needs the loaded 12-month window.
+  const rentaMovements = useMemo(() => [...props.chartMovements, ...(props.olderMovements ?? [])],
+    [props.chartMovements, props.olderMovements]);
+
   const forecast = useMemo(() => forecastMonthEnd(props.huchas, props.chartMovements, props.suscripciones),
     [props.huchas, props.chartMovements, props.suscripciones]);
   const periodConfig = useMemo(() => ({
@@ -377,6 +383,7 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
     huchaMonthlyBudgets: props.huchaMonthlyBudgets,
     onUpdateConcepto: props.onUpdateConcepto,
     onUpdateCategoria: props.onUpdateCategoria,
+    onUpdateRenta: props.onUpdateRenta,
     onAcceptCompensation: props.onAcceptCompensation,
     onDismissCompensation: props.onDismissCompensation,
     onDismissDuplicate: props.onDismissDuplicate,
@@ -386,6 +393,16 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
     onChangeHucha: props.onChangeHucha,
     onDeleteMovimiento: props.onDeleteMovimiento,
   };
+
+  const rentaCard = (
+    <RentaCard
+      movimientos={rentaMovements}
+      onUpdateRenta={props.onUpdateRenta}
+      olderMovementsLoaded={props.olderMovementsLoaded}
+      olderMovementsLoading={props.olderMovementsLoading}
+      loadOlderMovements={props.loadOlderMovements}
+    />
+  );
 
   return (
     <div className="space-y-5 sm:space-y-7">
@@ -648,6 +665,13 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
                   content: <PersonalInflationCard movimientos={props.chartMovements} />,
                 },
                 {
+                  id: "renta",
+                  title: "Renta",
+                  short: "Renta",
+                  icon: FileText,
+                  content: rentaCard,
+                },
+                {
                   id: "pequenas",
                   title: "Compras pequeñas",
                   short: "Compras",
@@ -712,6 +736,10 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
 
         <div className="rise" style={step(4)}>
           <MoneyFlowCard allMovimientos={filtered} periodLabel={periodLabel} periodStatus={periodStatus} />
+        </div>
+
+        <div className="rise empty:hidden" style={step(4)}>
+          {rentaCard}
         </div>
 
         {/* Sin sitios que comparar la tarjeta no pinta nada y el hueco desaparece. */}
