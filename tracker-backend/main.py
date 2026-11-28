@@ -24,6 +24,7 @@ from gmail_client import get_unread_emails_from_bank, mark_email_as_read
 from fallback_logic import fallback_extract_movement
 from ai_parser import clean_body, extract_with_gemini
 from category_suggestions import category_fields
+from renta import new_movement_fields as renta_movement_fields, run_backfill as run_renta_backfill
 from push import notify_new_movements
 from finance.domain import amount_cents, cents, distribute_income, extra_month, euros, percentage_total, recorded_split
 from reviews.domain import ReviewError
@@ -947,6 +948,7 @@ def process_emails():
                 continue
 
             movimiento.update(category_fields(parsed_data))
+            movimiento.update(renta_movement_fields(parsed_data))
             
             movements_to_process.append({
                 "doc_id": doc_id,
@@ -1020,6 +1022,10 @@ def process_emails():
                 logger.info(f"Email {email_id} marked as processed.")
             else:
                 logger.error(f"Failed to mark email {email_id} as read.")
+
+    if UID_PROPIETARIO:
+        # Flags past movements for the Renta; it never touches the user's own flag.
+        run_renta_backfill(db, UID_PROPIETARIO)
 
 @functions_framework.http
 def gmail_webhook(request):

@@ -21,7 +21,7 @@ def test_prompt_and_schema_ask_for_iso_dates():
 def test_category_fields_are_in_the_property_ordering():
     _, schema = ai_parser.load_prompt_configuration()
     ordering = schema["items"]["propertyOrdering"]
-    assert ordering[-2:] == ["categoria_sugerida", "categoria_confianza"]
+    assert ordering[-3:-1] == ["categoria_sugerida", "categoria_confianza"]
     assert len(ordering) == len(set(ordering))
     assert not {"categoria_sugerida", "categoria_confianza"} & set(schema["items"]["required"])
 
@@ -34,7 +34,7 @@ def test_loader_adds_category_ordering_to_an_older_schema_file(tmp_path, monkeyp
     (prompts / "response_schema.json").write_text(json.dumps(old), encoding="utf-8")
     monkeypatch.setattr(ai_parser, "__file__", str(tmp_path / "ai_parser.py"))
     _, schema = ai_parser.load_prompt_configuration()
-    assert schema["items"]["propertyOrdering"][-2:] == ["categoria_sugerida", "categoria_confianza"]
+    assert schema["items"]["propertyOrdering"][-3:] == ["categoria_sugerida", "categoria_confianza", "renta_tipo"]
 
 
 def test_built_in_fallback_prompt_is_used_when_files_are_missing(tmp_path, monkeypatch):

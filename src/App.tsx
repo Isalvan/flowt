@@ -123,6 +123,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
     handlePrestamo,
     handleUpdateMovimientoConcepto,
     handleUpdateMovimientoCategoria,
+    handleUpdateMovimientoRenta,
     handleDismissCompensation,
     dismissDuplicate,
     handleConvertMovimiento,
@@ -618,6 +619,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
               huchaMonthlyBudgets={huchaMonthlyBudgets}
               onUpdateConcepto={handleUpdateMovimientoConcepto}
               onUpdateCategoria={handleUpdateMovimientoCategoria}
+              onUpdateRenta={handleUpdateMovimientoRenta}
               onAcceptCompensation={handleLinkMovimiento}
               onDismissCompensation={handleDismissCompensation}
               onDismissDuplicate={dismissDuplicate}
@@ -888,6 +890,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
           loadOlderMovements={loadOlderMovements}
           onUpdateConcepto={handleUpdateMovimientoConcepto}
           onUpdateCategoria={handleUpdateMovimientoCategoria}
+              onUpdateRenta={handleUpdateMovimientoRenta}
           onUnlink={handleUnlinkMovimiento}
           onDeleteMovimiento={onDeleteMovimientoWrapper}
         />

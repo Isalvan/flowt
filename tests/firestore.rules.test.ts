@@ -1,7 +1,7 @@
 import { describe, it, beforeAll, afterAll, beforeEach } from 'vitest';
 import { initializeTestEnvironment, RulesTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { rulesForTests } from './rulesSource';
-import { doc, setDoc, deleteDoc, updateDoc, writeBatch, serverTimestamp, getDoc } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, updateDoc, writeBatch, serverTimestamp, getDoc, deleteField } from 'firebase/firestore';
 
 let testEnv: RulesTestEnvironment | null = null;
 const emulatorAvailable = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
@@ -202,6 +202,20 @@ describeRules('Firestore Rules - Movimientos', () => {
     await assertFails(updateDoc(ref, { compensaciones_descartadas: Array.from({ length: 201 }, (_, i) => String(i)) }));
     const otherDb = testEnv.authenticatedContext('other_user').firestore();
     await assertFails(updateDoc(doc(otherDb, 'movimientos', 'category-review'), { categoria: 'compras' }));
+  });
+  it('permite al propietario marcar un movimiento para la Renta, pero no tocar la propuesta de la IA', async () => {
+    if (!testEnv) return;
+    const db = testEnv.authenticatedContext('user_123').firestore();
+    const ref = doc(db, 'movimientos', 'renta-mark');
+    await assertSucceeds(setDoc(ref, { id_propietario: 'user_123', tipo: 'ingreso', concepto: 'Intereses', importe: 4.2, fecha_operacion: new Date() }));
+    await assertSucceeds(updateDoc(ref, { renta: 'intereses' }));
+    await assertSucceeds(updateDoc(ref, { renta: 'no' }));
+    await assertSucceeds(updateDoc(ref, { renta: deleteField() }));
+    await assertFails(updateDoc(ref, { renta: 'inventado' }));
+    await assertFails(updateDoc(ref, { renta_sugerida: 'intereses' }));
+    await assertFails(updateDoc(ref, { renta_revisada: true }));
+    const otherDb = testEnv.authenticatedContext('other_user').firestore();
+    await assertFails(updateDoc(doc(otherDb, 'movimientos', 'renta-mark'), { renta: 'intereses' }));
   });
   it('Should allow authenticated user to create a valid movement', async () => {
     if (!testEnv) return;
