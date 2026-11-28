@@ -5,6 +5,7 @@
  * transaction and persist the returned plan as a whole.
  */
 import { fail } from './errors.js';
+import rentaCatalog from '../../tracker-backend/prompts/renta.json';
 
 export const FREQUENCY_MONTHS = { mensual: 1, trimestral: 3, semestral: 6, anual: 12 };
 export const SUBSCRIPTION_CATEGORIES = ['streaming', 'musica', 'software', 'gaming', 'fitness', 'noticias', 'otros'];
@@ -392,4 +393,26 @@ export const nameKey = (label) => label.normalize('NFD').replace(/[̀-ͯ]/g, '')
 export async function customCategoryId(label, tipo) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${nameKey(label)}:${tipo}`));
   return `custom_${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+}
+
+// --- Renta -----------------------------------------------------------------
+
+export const RENTA_TIPOS = rentaCatalog.map(({ id, label, apartado }) => ({ id, label, apartado }));
+export const RENTA_IDS = RENTA_TIPOS.map((t) => t.id);
+const rentaNormal = (text) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/**
+ * What a movement counts as for the Renta, as the web shows it: the user's mark always wins («no» included);
+ * then Gemini's suggestion; until Gemini has looked at it, a plain rule catches interest and dividends.
+ */
+export function rentaMark(m) {
+  if (m.renta === 'no') return null;
+  if (RENTA_IDS.includes(m.renta)) return { tipo: m.renta, origen: 'usuario' };
+  if (m.es_interno || m.transfer_id) return null;
+  if (RENTA_IDS.includes(m.renta_sugerida)) return { tipo: m.renta_sugerida, origen: 'ia' };
+  if (m.renta_revisada || m.tipo !== 'ingreso') return null;
+  const concept = rentaNormal(m.concepto);
+  if (/\bdividendo/.test(concept)) return { tipo: 'dividendos', origen: 'ia' };
+  if ((m.categoria || m.categoria_sugerida) === 'intereses' || /\bintereses\b/.test(concept)) return { tipo: 'intereses', origen: 'ia' };
+  return null;
 }

@@ -19,7 +19,7 @@ from firebase_admin import auth, firestore
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import RequestEntityTooLarge
 
-from finance.domain import SUBSCRIPTION_CATEGORIES
+from finance.domain import RENTA_IDS, SUBSCRIPTION_CATEGORIES
 from finance.service import FinanceService
 from finance.tickets import MAX_TICKET_BODY, TicketRateLimiter, scan_ticket, validate_ticket_image
 from mcp_auth import SCOPE_READ, SCOPE_WRITE, AuthorizationServer, OAuthError, Settings
@@ -67,7 +67,7 @@ ACCESS = {}  # tool name -> (service that implements it, scopes allowed to call 
 
 def tool(name, description, properties=None, required=None, write=False, service="review", destructive=None, idempotent=True, **schema):
     properties = dict(properties or {})
-    if service == "finance" and write and name != "update_movement":
+    if service == "finance" and write and name not in ("update_movement", "set_renta"):
         properties["operation_id"] = OPERATION
     ACCESS[name] = (service, frozenset({SCOPE_WRITE if write else SCOPE_READ} | ({SCOPE_REVIEW} if service == "review" else set())))
     return {"name": name, "description": description,
@@ -132,11 +132,14 @@ TOOLS += [
             {"start_date": WHEN, "end_date": {**WHEN, "description": "Exclusive upper bound."}, "tipo": TIPO, "hucha_id": ID, "categoria": ID,
              "text": {"type": "string", "minLength": 1, "maxLength": 100, "description": "Words to find in the concept, ignoring case and accents."},
              "include_internal": {"type": "boolean", "description": "Include transfers between the wallets of the user (default true)."},
+             "renta": {"type": "boolean", "description": "true: only movements that count for the Spanish tax return (Renta); false: only the rest. Each item has renta_cuenta."},
              "limit": {"type": "integer", "minimum": 1, "maximum": 100}, "cursor": ID}),
     finance("get_movement", "One movement with its linked refunds and transfer legs.", {"movement_id": ID}, ["movement_id"]),
     finance("summarize_movements", "Income and spending between two dates grouped by category, month or wallet. Internal transfers are excluded and refunds are netted.",
             {"start_date": WHEN, "end_date": {**WHEN, "description": "Exclusive upper bound."},
              "group_by": {"type": "string", "enum": ["category", "month", "hucha"]}}, ["start_date", "end_date"]),
+    finance("get_renta", "Everything that counts for the Spanish income tax return (Renta) in a calendar year, grouped by kind with the section of the return. origen ia means Gemini marked it and the user has not confirmed it yet.",
+            {"year": {"type": "integer", "minimum": 2000, "maximum": 2100}}, ["year"]),
     finance("list_huchas", "All wallets with balance, goal and income rule.", {"include_archived": {"type": "boolean"}}),
     finance("list_subscriptions", "Subscriptions with monthly cost and next charge date."),
     finance("list_categories", "Built-in and custom movement categories, and which wallet pays each expense category."),
@@ -155,6 +158,8 @@ TOOLS += [
             ["hucha_origen_id", "importe", "concepto", "fecha_operacion"], True, idempotent=False),
     finance("update_movement", "Change the name, category or wallet of a movement as a decision of the user; automatic reviews will not override it. Changing the category moves the expense to the wallet of that category unless a wallet was chosen by hand.",
             {"movement_id": ID, "name": NAME, "category": ID, "hucha_id": ID}, ["movement_id"], True, minProperties=2),
+    finance("set_renta", "Set the user's Renta mark on a movement: a kind, 'no' when it does not count (drops the AI suggestion), or null to let the AI suggestion decide again. The user's mark always wins over the AI.",
+            {"movement_id": ID, "renta": {"type": ["string", "null"], "enum": [*RENTA_IDS, "no", None]}}, ["movement_id", "renta"], True),
     finance("delete_movement", "Delete a movement and give its money back to the wallets. Both legs of an internal transfer are deleted together. Cannot be undone: confirm with the user first.",
             {"movement_id": ID}, ["movement_id"], True, destructive=True, idempotent=False),
     finance("convert_movement", "Turn an expense into an income or an income into an expense, moving wallet balances accordingly. Income to expense needs target_hucha_id; expense to income may give an explicit distribution.",

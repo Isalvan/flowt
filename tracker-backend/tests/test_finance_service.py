@@ -369,3 +369,48 @@ def test_email_history_is_owner_scoped_and_excerpted(world):
     assert [(e["id"], len(e["excerpt"]), e["truncated"]) for e in history] == [("gmail-9", 400, True)]
     assert len(service.get_email("owner", email_id="gmail-9")["email"]["cuerpo"]) == 900
     refused(world, "not_found", lambda: service.get_email("owner", email_id="gmail-z"))
+
+
+# --- Renta ------------------------------------------------------------------
+
+def renta_world(db):
+    year = datetime(2026, 6, 1, tzinfo=timezone.utc)
+    db.put("movimientos", "interest", {"id_propietario": "owner", "tipo": "ingreso", "concepto": "Intereses cuenta", "importe": 10.25,
+                                       "fecha_operacion": year, "renta_revisada": False})
+    db.put("movimientos", "gift", {"id_propietario": "owner", "tipo": "gasto", "concepto": "Cruz Roja", "importe": 50,
+                                   "fecha_operacion": year, "renta_sugerida": "donativo"})
+    db.put("movimientos", "dropped", {"id_propietario": "owner", "tipo": "gasto", "concepto": "Cuota", "importe": 20,
+                                      "fecha_operacion": year, "renta_sugerida": "sindicato", "renta": "no"})
+    db.put("movimientos", "old", {"id_propietario": "owner", "tipo": "gasto", "concepto": "Cruz Roja", "importe": 30,
+                                  "fecha_operacion": datetime(2025, 6, 1, tzinfo=timezone.utc), "renta": "donativo"})
+
+
+def test_get_renta_groups_the_year_by_kind(world):
+    db, service = world
+    renta_world(db)
+    result = service.get_renta("owner", year=2026)
+    assert result["por_confirmar"] == 2 and result["truncated"] is False
+    assert [(g["tipo"], g["ingresos"], g["gastos"]) for g in result["grupos"]] == [("intereses", 10.25, 0), ("donativo", 0, 50)]
+    assert result["grupos"][1]["movimientos"][0] | {"banco": None} == {
+        "id": "gift", "fecha": "2026-06-01", "concepto": "Cruz Roja", "tipo": "gasto", "importe": 50.0, "banco": None, "origen": "ia"}
+
+
+def test_set_renta_marks_drops_and_hands_back_to_the_ai(world):
+    db, service = world
+    renta_world(db)
+    assert service.set_renta("owner", movement_id="dropped", renta="sindicato")["renta_cuenta"] == {"tipo": "sindicato", "origen": "usuario"}
+    assert db.doc("movimientos", "dropped")["renta"] == "sindicato"
+    assert service.set_renta("owner", movement_id="gift", renta="no")["renta_cuenta"] is None
+    result = service.set_renta("owner", movement_id="gift", renta=None)
+    assert result == {"movement_id": "gift", "renta": None, "renta_cuenta": {"tipo": "donativo", "origen": "ia"}}
+    assert "renta" not in db.doc("movimientos", "gift")
+    refused(world, "invalid_renta", lambda: service.set_renta("owner", movement_id="gift", renta="lotería"))
+    refused(world, "not_found", lambda: service.set_renta("owner", movement_id="theirs", renta="otro"))
+
+
+def test_list_movements_filters_by_renta(world):
+    db, service = world
+    renta_world(db)
+    marked = service.list_movements("owner", renta=True)["items"]
+    assert sorted(m["id"] for m in marked) == ["gift", "interest", "old"]
+    assert {m["id"] for m in service.list_movements("owner", renta=False)["items"]} == {"dropped"}

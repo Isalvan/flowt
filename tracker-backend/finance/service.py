@@ -216,7 +216,7 @@ class FinanceService:
         })
 
     def list_movements(self, owner, start_date=None, end_date=None, tipo=None, hucha_id=None, categoria=None,
-                       text=None, include_internal=True, limit=50, cursor=None):
+                       text=None, include_internal=True, renta=None, limit=50, cursor=None):
         query = self._movement_query(owner, start_date, end_date)
         if cursor:
             snapshot = self._ref("movimientos", cursor).get()
@@ -239,7 +239,10 @@ class FinanceService:
                 continue
             if needle and needle not in d.name_key(f"{movement.get('concepto', '')} {movement.get('original_concept', '')}"):
                 continue
-            items.append(public(snapshot.id, movement))
+            mark = d.renta_mark(movement)
+            if renta is not None and bool(mark) != renta:
+                continue
+            items.append({**public(snapshot.id, movement), "renta_cuenta": mark})
             if len(items) == limit:
                 break
         # A page may be short because of filters: follow next_cursor until it is null.
@@ -286,6 +289,32 @@ class FinanceService:
         return {"group_by": group_by, "groups": rows,
                 "totals": {"ingresos": round(sum(r["ingresos"] for r in rows), 2), "gastos": round(sum(r["gastos"] for r in rows), 2)},
                 "truncated": scanned == SUMMARY_LIMIT}
+
+    def get_renta(self, owner, year):
+        """Everything that counts for the Renta in a calendar year (Madrid time), by kind, as the web's Renta card shows it."""
+        start = datetime(year, 1, 1, tzinfo=d.MADRID).isoformat()
+        end = datetime(year + 1, 1, 1, tzinfo=d.MADRID).isoformat()
+        rows = list(self._movement_query(owner, start, end).limit(SUMMARY_LIMIT).stream())
+        kinds = {t["id"]: t for t in d.RENTA_TIPOS}
+        groups, pending = {}, 0
+        for snapshot in reversed(rows):
+            movement = snapshot.to_dict()
+            mark = d.renta_mark(movement)
+            if not mark:
+                continue
+            pending += mark["origen"] == "ia"
+            kind = kinds[mark["tipo"]]
+            group = groups.setdefault(mark["tipo"], {"tipo": kind["id"], "label": kind["label"], "apartado": kind["apartado"],
+                                                     "ingresos": 0, "gastos": 0, "movimientos": []})
+            amount = cents(movement.get("importe") or 0)
+            group["ingresos" if movement.get("tipo") == "ingreso" else "gastos"] += amount
+            day = d.local_date(movement.get("fecha_operacion"))
+            group["movimientos"].append({"id": snapshot.id, "fecha": day.isoformat() if day else None, "concepto": movement.get("concepto"),
+                                         "tipo": movement.get("tipo"), "importe": d.euros(amount), "banco": movement.get("banco"),
+                                         "origen": mark["origen"]})
+        grupos = [{**groups[k], "ingresos": d.euros(groups[k]["ingresos"]), "gastos": d.euros(groups[k]["gastos"])}
+                  for k in d.RENTA_IDS if k in groups]
+        return serialize({"year": year, "por_confirmar": pending, "truncated": len(rows) == SUMMARY_LIMIT, "grupos": grupos})
 
     def list_huchas(self, owner, include_archived=False):
         huchas = self._owned("huchas", owner)
@@ -338,6 +367,20 @@ class FinanceService:
     def update_movement(self, owner, movement_id, name=None, category=None, hucha_id=None):
         """A user's own correction: same planner and field protection as an edit in the web."""
         return self.reviews.edit_movement(owner, movement_id, name=name, category=category, hucha_id=hucha_id)
+
+    def set_renta(self, owner, movement_id, renta):
+        """The user's Renta mark: a kind, «no» to drop the AI's suggestion, or None to hand the decision back to it."""
+        if renta is not None and renta not in [*d.RENTA_IDS, "no"]:
+            fail("invalid_renta", "Tipo de Renta no válido")
+
+        def body(tx):
+            ref, data = self._doc("movimientos", movement_id, owner, tx)
+            tx.update(ref, {"renta": DELETE if renta is None else renta, "updated_at": NOW})
+            following = {k: v for k, v in data.items() if k != "renta"}
+            if renta is not None:
+                following["renta"] = renta
+            return {"movement_id": movement_id, "renta": renta, "renta_cuenta": d.renta_mark(following)}
+        return self._write(owner, "set_renta", {"movement_id": movement_id, "renta": renta}, None, body)
 
     @write
     def create_movement(self, tx, owner, tipo, concepto, importe, fecha_operacion, hucha_id=None, categoria=None,

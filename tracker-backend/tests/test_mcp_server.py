@@ -353,3 +353,13 @@ def test_finance_tools_pass_only_the_published_arguments_to_the_verified_owner()
     assert tools['list_movements']['annotations']['readOnlyHint'] is True
     assert 'operation_id' in tools['create_movement']['inputSchema']['properties']
     assert 'operation_id' not in tools['list_movements']['inputSchema']['properties']
+
+
+def test_renta_tools_are_published(transport):
+    client = create_app(Mock(), lambda header: 'owner', Mock()).test_client()
+    tools = {tool['name']: tool for tool in rpc(client, 'tools/list').json['result']['tools']}
+    assert tools['get_renta']['annotations']['readOnlyHint'] is True
+    assert tools['set_renta']['inputSchema']['required'] == ['movement_id', 'renta']
+    assert 'operation_id' not in tools['set_renta']['inputSchema']['properties']
+    assert None in tools['set_renta']['inputSchema']['properties']['renta']['enum']
+    assert 'renta' in tools['list_movements']['inputSchema']['properties']
