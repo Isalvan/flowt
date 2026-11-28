@@ -348,7 +348,7 @@ describe("DashboardView on a phone", () => {
     const more = screen.getByRole("region", { name: "Más análisis" });
     const tiles = within(more).getAllByRole("button");
     expect(tiles.map((t) => t.textContent)).toEqual([
-      "Evolución", "Categorías", "A dónde va", "Proyección", "Tu IPC", "Compras", "Dominó", "Resumen", "Bancos",
+      "Evolución", "Categorías", "A dónde va", "Proyección", "Tu IPC", "Renta", "Compras", "Dominó", "Resumen", "Bancos",
     ]);
     // Second tile of the first row: its card follows the third tile, before the second row.
     fireEvent.click(tiles[1]);

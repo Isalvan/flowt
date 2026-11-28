@@ -8,6 +8,7 @@ from google import genai
 from google.genai import types
 from bs4 import BeautifulSoup
 from category_suggestions import CATEGORIES, category_instruction
+from renta import renta_instruction, renta_schema_property
 
 load_dotenv()
 
@@ -113,6 +114,7 @@ Return only the JSON array required by the response schema, with no Markdown, ex
 
 FECHA_DESCRIPTION = "ISO 8601 date: YYYY-MM-DD, or YYYY-MM-DDTHH:MM:SS with its UTC offset when the time is stated."
 CATEGORY_FIELDS = ("categoria_sugerida", "categoria_confianza")
+RENTA_FIELD = "renta_tipo"
 
 TRANSACTION_SCHEMA = {
     "type": "array",
@@ -162,7 +164,11 @@ def load_prompt_configuration():
     # left out of it, so the category fields must be listed too.
     ordering = schema["items"].setdefault("propertyOrdering", [])
     ordering.extend(field for field in CATEGORY_FIELDS if field not in ordering)
-    system_instruction += "\n\n" + category_instruction()
+    # Optional too: a movement without the flag is still recorded.
+    schema["items"]["properties"][RENTA_FIELD] = renta_schema_property()
+    if RENTA_FIELD not in ordering:
+        ordering.append(RENTA_FIELD)
+    system_instruction += "\n\n" + category_instruction() + "\n\n" + renta_instruction()
     return system_instruction, schema
 
 

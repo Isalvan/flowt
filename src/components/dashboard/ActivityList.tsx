@@ -38,6 +38,7 @@ import { usePreferences } from '../../context/PreferencesContext';
 import { findDuplicateCharges, suggestCompensations } from '../../utils/movementSuggestions';
 import { useCategories } from '../../hooks/useCategories';
 import { useBanks } from '../../hooks/useBanks';
+import { RentaPicker, type RentaSave } from './RentaPicker';
 import { BANK_CATALOG, detectedBanks } from '../../utils/banks';
 
 interface ActivityListProps {
@@ -47,6 +48,7 @@ interface ActivityListProps {
   huchaMonthlyBudgets: Record<string, number>;
   onUpdateConcepto: (movId: string, newConcepto: string) => void;
   onUpdateCategoria?: (id: string, categoria: string) => Promise<void>;
+  onUpdateRenta?: RentaSave;
   onAcceptCompensation?: (base: Movimiento, allocations: { mov: Movimiento; importe: number }[]) => Promise<void>;
   onDismissCompensation?: (ingresoId: string, gastoId: string) => Promise<void>;
   onDismissDuplicate?: (aId: string, bId: string) => Promise<void>;
@@ -66,6 +68,7 @@ export const ActivityList: React.FC<ActivityListProps> = ({
   huchaMonthlyBudgets,
   onUpdateConcepto,
   onUpdateCategoria,
+  onUpdateRenta,
   onAcceptCompensation,
   onDismissCompensation,
   onDismissDuplicate,
@@ -660,7 +663,10 @@ export const ActivityList: React.FC<ActivityListProps> = ({
 
                     {/* The short list is for a glance; editing lives in the full list. */}
                     <div className="flex flex-wrap items-end justify-between gap-x-3" hidden={compact}>
-                      {onUpdateCategoria && <CategoryPicker movimiento={m} onSave={onUpdateCategoria} />}
+                      <div className="flex flex-wrap items-end gap-x-2">
+                        {onUpdateCategoria && <CategoryPicker movimiento={m} onSave={onUpdateCategoria} />}
+                        {onUpdateRenta && <RentaPicker movimiento={m} onSave={onUpdateRenta} />}
+                      </div>
 
                       {/* Actions (reassign, convert, link, delete) */}
                       <div className="ml-auto mt-2 flex items-center gap-0.5 transition-opacity duration-200 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
