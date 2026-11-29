@@ -3,8 +3,8 @@
  * (`Movimiento`, `Hucha`, `Suscripcion`, in euros), and back. Keeping the screens on
  * their current types lets each one move to the API without being rewritten.
  */
-import type { Hucha, Movimiento, PendingEmail, CorreoHistorico, RentaTipo, Suscripcion } from '../types';
-import type { ApiBankEmail, ApiCategory, ApiSubscription, ApiSubscriptionFrequency, ApiTransaction, ApiWallet, ApiWalletInput, ApiWalletType } from './types';
+import type { Hucha, Movimiento, MovementTicket, PendingEmail, CorreoHistorico, RentaTipo, Suscripcion } from '../types';
+import type { ApiBankEmail, ApiCategory, ApiReceipt, ApiSubscription, ApiSubscriptionFrequency, ApiTransaction, ApiWallet, ApiWalletInput, ApiWalletType } from './types';
 import { fromMinor, fromMinorOrNull, toMinor } from './money';
 import { isRentaTipo } from '../utils/renta';
 
@@ -43,6 +43,17 @@ const rentaFromApi = (mark: string | null): Movimiento['renta'] => {
 export const rentaToApi = (renta: RentaTipo | 'no' | null): string | null => (renta === 'no' ? 'none' : renta);
 
 /** One API transaction becomes one movement, or two legs for a transfer. */
+/** Receipt in the API (cents, English names) → `Movimiento.ticket` as Firestore stored it. */
+export function toTicket(receipt: ApiReceipt): MovementTicket {
+  return {
+    comercio: receipt.merchant,
+    lineas: receipt.lines.map(line => ({ d: line.description, i: fromMinor(line.amount_minor), ...(line.people?.length ? { p: line.people } : {}) })),
+    ...(receipt.people?.length ? {
+      personas: receipt.people.map(person => ({ nombre: person.name, importe: fromMinor(person.amount_minor ?? 0), ...(person.is_me ? { yo: true } : {}) })),
+    } : {}),
+  };
+}
+
 export function toMovimientos(tx: ApiTransaction, ctx: MappingContext): Movimiento[] {
   const category = tx.category ? ctx.categories.get(tx.category.id) : undefined;
   const walletOf = (id: string | undefined) => (id ? ctx.wallets.get(id) : undefined);
@@ -62,6 +73,9 @@ export function toMovimientos(tx: ApiTransaction, ctx: MappingContext): Movimien
     ...(renta ? { renta } : {}),
     ...(suggested ? { renta_sugerida: suggested } : {}),
     ...(tx.tax?.suggested || tx.tax?.user_mark ? { renta_revisada: true } : {}),
+    ...(tx.dismissed_duplicate_ids?.length ? { duplicados_descartados: tx.dismissed_duplicate_ids } : {}),
+    ...(tx.dismissed_compensation_ids?.length ? { compensaciones_descartadas: tx.dismissed_compensation_ids } : {}),
+    ...(tx.receipt ? { ticket: toTicket(tx.receipt) } : {}),
   };
 
   if (tx.kind === 'transfer') {
@@ -86,8 +100,13 @@ export function toMovimientos(tx: ApiTransaction, ctx: MappingContext): Movimien
     importe: fromMinor(tx.amount_minor),
     ...(single ? { hucha_id: single.wallet_id } : {}),
     es_metalico: tx.entries.length > 0 && tx.entries.every(e => walletOf(e.wallet_id)?.wallet_type === 'cash'),
-    ...(tx.kind === 'adjustment' ? { es_interno: true } : {}),
+    ...(tx.kind === 'adjustment' || tx.is_internal ? { es_interno: true } : {}),
   };
+  if (!tx.category && tx.suggested_category) {
+    const suggestedCategory = ctx.categories.get(tx.suggested_category.id);
+    movement.categoria_sugerida = suggestedCategory ? categoryKey(suggestedCategory) : tx.suggested_category.code ?? tx.suggested_category.id;
+    movement.categoria_confianza = tx.suggested_category.confidence;
+  }
   if (tipo === 'ingreso' && tx.kind === 'income' && tx.entries.length > 0) {
     movement.reparto_aplicado = {
       saldos: Object.fromEntries(tx.entries.map(e => [e.wallet_id, fromMinor(e.amount_minor)])),

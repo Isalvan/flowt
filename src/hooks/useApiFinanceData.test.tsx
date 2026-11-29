@@ -39,6 +39,7 @@ beforeEach(() => {
     if (path === '/api/v1/flowt/subscriptions') return json({ data: [], meta: {} });
     if (path === '/api/v1/flowt/mail/emails') return json({ data: [], meta: { current_page: 1, last_page: 1, per_page: 50, total: 0 } });
     if (path.endsWith('/void')) return json({ data: { ...expense, status: 'voided' } });
+    if (path.endsWith('/dismiss')) return new Response(null, { status: 204 });
     return json({ message: 'no mock' }, 404);
   }));
 });
@@ -81,8 +82,22 @@ describe('useApiFinanceData', () => {
     expect(calls.some(c => c.method === 'DELETE')).toBe(false);
   });
 
-  it('says what the API cannot do yet instead of pretending', async () => {
+  it('saves dismissed duplicates and compensation proposals on the server', async () => {
     const { result } = await open();
-    await expect(result.current.dismissDuplicate('a', 'b')).rejects.toThrow(/todavía no está disponible/);
+    await act(() => result.current.dismissDuplicate('t1', 't9'));
+    await act(() => result.current.handleDismissCompensation('t5', 't1'));
+    expect(calls.filter(c => c.method === 'POST').map(c => c.url)).toEqual(expect.arrayContaining([
+      '/api/v1/flowt/transactions/t1/duplicates/t9/dismiss',
+      '/api/v1/flowt/transactions/t5/compensation-proposals/t1/dismiss',
+    ]));
+    await expect(result.current.dismissDuplicate('t1', 't1')).rejects.toThrow(/distintos/);
+  });
+
+  it('keeps an internal manual movement out of the statistics and reads pending emails with their body', async () => {
+    const { result } = await open();
+    await act(() => result.current.handleCreateManualMovimiento({ tipo: 'gasto', concepto: 'A mi otra cuenta', importe: 50, fecha_operacion: '2026-11-20', hucha_id: 'w-main', es_interno: true }));
+    expect(calls.filter(c => c.method === 'POST' && c.url === '/api/v1/flowt/transactions').at(-1)?.body).toMatchObject({ is_internal: true });
+    expect(calls.some(c => c.url.startsWith('/api/v1/flowt/mail/emails?') && c.url.includes('status=needs_review') && c.url.includes('include=body'))).toBe(true);
+    expect(calls.some(c => /\/mail\/emails\/[^?]+$/.test(c.url))).toBe(false);
   });
 });

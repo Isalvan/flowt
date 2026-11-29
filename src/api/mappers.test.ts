@@ -85,6 +85,32 @@ describe('transactions → movements', () => {
   });
 });
 
+describe('transactions → movements: review and receipt fields', () => {
+  it('maps dismissals, an internal flag, the server suggestion and the embedded receipt', () => {
+    const [m] = toMovimientos(tx({
+      is_internal: true,
+      dismissed_duplicate_ids: ['t7'], dismissed_compensation_ids: ['t8'],
+      suggested_category: { id: 'c-food', code: 'alimentacion', label: 'Alimentación', confidence: 'media' },
+      receipt: { transaction_id: 't1', merchant: 'Mercadona', total_minor: 4599, scanned_at: null,
+        lines: [{ description: 'Pan', quantity: 1, amount_minor: 120, people: [0, 1] }, { description: 'Leche', quantity: 2, amount_minor: 4479, people: [] }],
+        people: [{ name: 'Yo', is_me: true, amount_minor: 60, paid: false }, { name: 'Ana', amount_minor: 60, is_me: false, paid: true }] },
+    }), ctx);
+    expect(m).toMatchObject({
+      es_interno: true, duplicados_descartados: ['t7'], compensaciones_descartadas: ['t8'],
+      categoria_sugerida: 'alimentacion', categoria_confianza: 'media',
+      ticket: { comercio: 'Mercadona', lineas: [{ d: 'Pan', i: 1.2, p: [0, 1] }, { d: 'Leche', i: 44.79 }],
+        personas: [{ nombre: 'Yo', importe: 0.6, yo: true }, { nombre: 'Ana', importe: 0.6 }] },
+    });
+    expect(m.ticket?.lineas[1]).not.toHaveProperty('p');
+  });
+
+  it('never shows a suggestion over a chosen category', () => {
+    const [m] = toMovimientos(tx({ category: { id: 'c-mine', code: null, label: 'Perro' }, suggested_category: { id: 'c-food', code: 'alimentacion', label: 'Alimentación', confidence: 'alta' } }), ctx);
+    expect(m.categoria).toBe('c-mine');
+    expect(m).not.toHaveProperty('categoria_sugerida');
+  });
+});
+
 describe('wallets', () => {
   it('maps balances, rules and debts into a hucha', () => {
     const h = toHucha(wallet({

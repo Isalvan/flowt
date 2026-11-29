@@ -32,7 +32,13 @@ export interface ApiTransaction {
   net_amount_minor: number;
   compensations: { transaction_id: string; concept: string; kind: 'income' | 'expense'; amount_minor: number }[];
   occurred_at: string;
-  category: { id: string; label: string } | null;
+  category: { id: string; code?: string | null; label: string } | null;
+  /** Only the automatic mail reader fills it; `category` stays null until the user confirms. */
+  suggested_category?: { id: string; code: string | null; label: string; confidence: 'alta' | 'media' | 'baja' } | null;
+  is_internal?: boolean;
+  receipt?: ApiReceipt | null;
+  dismissed_duplicate_ids?: string[];
+  dismissed_compensation_ids?: string[];
   subscription: { id: string; name: string } | null;
   financial_account: { id: string; name: string } | null;
   original_concept: string | null;

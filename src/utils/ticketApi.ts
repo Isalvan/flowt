@@ -11,7 +11,7 @@ interface ApiReceiptScan {
   date: string | null;
   total_minor: number;
   currency: string;
-  category: { id: string; label: string } | null;
+  category: { id: string; code?: string | null; label: string } | null;
   lines: { description: string; quantity: number; amount_minor: number }[];
   difference_minor: number;
   balanced: boolean;
@@ -49,7 +49,9 @@ async function scanTicketWithApi(image: string, mime: 'image/jpeg', signal?: Abo
   const scan = body?.data;
   if (!scan) throw new Error(errorMessages[422]);
   // The API suggests one of the account's categories by id; screens use Flowt's catalog codes.
-  const suggested = MOVEMENT_CATEGORIES.find(c => c.tipo === 'gasto' && c.label === scan.category?.label)?.id ?? 'otros_gastos';
+  const expense = MOVEMENT_CATEGORIES.filter(c => c.tipo === 'gasto');
+  const suggested = expense.find(c => c.id === scan.category?.code)?.id
+    ?? expense.find(c => c.label === scan.category?.label)?.id ?? 'otros_gastos';
   const result: TicketScanResult = {
     comercio: scan.merchant,
     fecha: scan.date,

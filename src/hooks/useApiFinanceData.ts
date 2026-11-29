@@ -102,8 +102,7 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
     if (resources.includes('subscriptions')) run(api.get<{ data: ApiSubscription[] }>(`${F}/subscriptions`), r => setSubscriptions(r.data));
     if (resources.includes('mail')) {
       // The list has no body: the review screen needs it, and there are only a few emails to review.
-      run(api.get<Paginated<ApiBankEmail>>(`${F}/mail/emails`, { status: 'needs_review', per_page: 50 })
-        .then(r => Promise.all(r.data.map(email => api.get<{ data: ApiBankEmail }>(`${F}/mail/emails/${email.id}`).then(d => d.data).catch(() => email)))), setPending);
+      run(api.get<Paginated<ApiBankEmail>>(`${F}/mail/emails`, { status: 'needs_review', per_page: 50, include: 'body' }).then(r => r.data), setPending);
       run(api.get<Paginated<ApiBankEmail>>(`${F}/mail/emails`, { status: 'processed', per_page: 50 }), r => setHistory(r.data));
     }
     await Promise.all(tasks);
@@ -429,12 +428,18 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
 
   const dismissDuplicate = async (aId: string, bId: string) => {
     if (aId === bId) throw new Error('Selecciona dos movimientos distintos');
-    notInApi('Descartar un posible duplicado');
+    requireActive();
+    // Symmetric on the server: both movements stop warning about each other.
+    await api.post(`${F}/transactions/${apiTransactionId(aId)}/duplicates/${apiTransactionId(bId)}/dismiss`);
   };
 
   const handleDismissCompensation = async (ingresoId: string, gastoId: string) => {
-    void ingresoId; void gastoId;
-    notInApi('Descartar una propuesta de compensación');
+    requireActive();
+    try {
+      await api.post(`${F}/transactions/${apiTransactionId(ingresoId)}/compensation-proposals/${apiTransactionId(gastoId)}/dismiss`);
+    } catch (error) {
+      throw new Error(errorMessage(error, 'No se ha podido descartar la propuesta.'));
+    }
   };
 
   const handleLinkMovimiento = async (baseMov: Movimiento, allocations: { mov: Movimiento; importe: number }[]) => {
@@ -655,6 +660,7 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
         ...(walletId ? { wallet_id: walletId } : {}),
         ...(categoryId ? { category_id: categoryId } : {}),
         ...(bankId ? { financial_account_id: bankId } : {}),
+        ...(movData.es_interno ? { is_internal: true } : {}),
       });
       if (movData.ticket) await handleAttachTicket(data.id, movData.ticket);
       showToast('Movimiento registrado correctamente', 'success');
