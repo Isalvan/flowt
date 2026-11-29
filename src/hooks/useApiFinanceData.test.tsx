@@ -34,6 +34,8 @@ beforeEach(() => {
     if (path === '/api/v1/applications') return json({ data: [{ key: 'flowt', activated: true }] });
     if (path === '/api/v1/flowt/wallets') return json({ data: wallets });
     if (path === '/api/v1/flowt/categories') return json({ data: categories });
+    if (path === '/api/v1/flowt/transactions/summary') return json({ data: { from: null, to: null, group_by: null, totals: [{ currency: 'EUR', income_minor: 250000, expense_minor: 123456, balance_minor: 126544, income_count: 2, expense_count: 30 }], groups: [] } });
+    if (path.endsWith('/close')) return json({ data: { wallet: {}, archived: true, transaction: null } });
     if (path === '/api/v1/flowt/transactions' && method === 'GET') return json({ data: [expense], meta: { current_page: 1, last_page: 1, per_page: 500, total: 1 } });
     if (path === '/api/v1/flowt/transactions' && method === 'POST') return json({ data: { ...expense, id: 't2' } }, 201);
     if (path === '/api/v1/flowt/subscriptions') return json({ data: [], meta: {} });
@@ -60,7 +62,8 @@ describe('useApiFinanceData', () => {
     expect(result.current.huchas.map(h => [h.nombre, h.saldo_acumulado, h.tipo_aportacion])).toEqual([['Ahorro', 120, 'porcentaje'], ['Día a día', 500, 'resto']]);
     expect(result.current.movimientos[0]).toMatchObject({ id: 't1', tipo: 'gasto', importe: 45.99, categoria: 'alimentacion', hucha_id: 'w-main' });
     expect(result.current.chartMovements).toHaveLength(1);
-    expect(result.current.userStats).toEqual({ total_ingresos: 0, total_gastos: 45.99 });
+    // All-time gross totals from the server, as stats/{uid} held them.
+    await waitFor(() => expect(result.current.userStats).toEqual({ total_ingresos: 2500, total_gastos: 1234.56 }));
   });
 
   it('creates a movement in cents with the category id and lets the server split income', async () => {
@@ -80,6 +83,19 @@ describe('useApiFinanceData', () => {
     await act(() => result.current.handleDeleteMovimiento(result.current.movimientos[0]));
     expect(calls.some(c => c.method === 'POST' && c.url === '/api/v1/flowt/transactions/t1/void')).toBe(true);
     expect(calls.some(c => c.method === 'DELETE')).toBe(false);
+  });
+
+  it('closes a wallet on the server: debt to another wallet, or the same split Firestore made', async () => {
+    const { result } = await open();
+    const savings = result.current.huchas.find(h => h.nombre === 'Ahorro')!;
+    await act(() => result.current.handleDeleteHucha(savings, 'debt', undefined, 'w-main'));
+    await act(() => result.current.handleDeleteHucha(savings, 'manual', { 'w-main': 120 }));
+    const closes = calls.filter(c => c.method === 'POST' && c.url.endsWith('/close'));
+    expect(closes.map(c => c.body)).toEqual([
+      { mode: 'debt', debt_assignee_wallet_id: 'w-main' },
+      { mode: 'manual', allocations: [{ wallet_id: 'w-main', amount_minor: 12000 }] },
+    ]);
+    expect(closes[0].url).toBe(`/api/v1/flowt/wallets/${savings.id}/close`);
   });
 
   it('saves dismissed duplicates and compensation proposals on the server', async () => {

@@ -51,16 +51,16 @@ Lo que la API todavía no permite. No se ha parcheado en el frontend: la app avi
 
 | # | Pantalla | Qué falta | Por qué importa | Qué hace hoy el modo API |
 |---|---|---|---|---|
-| 1 | Inicio (saldo actual, ingresos y gastos históricos) | Totales históricos de ingresos y gastos (lo que era `stats/{uid}`), p. ej. en `meta` del listado o `GET /transactions/summary` | Sin ellos hay que descargar todo el histórico para la cifra principal de Inicio | Suma solo lo cargado: la ventana del gráfico y, si se pide, el histórico |
+| 1 | Inicio (saldo actual, ingresos y gastos históricos) | ~~Totales históricos de ingresos y gastos (lo que era `stats/{uid}`), p. ej. en `meta` del listado o `GET /transactions/summary`~~ Cerrado en aether-backend | Sin ellos hay que descargar todo el histórico para la cifra principal de Inicio | `GET /transactions/summary` sin fechas: ingresos y gastos históricos brutos, la misma cifra que `stats/{uid}` |
 | 2 | Inicio, aviso de cargos duplicados | ~~Guardar «no es duplicado» (`duplicados_descartados`)~~ Cerrado en aether-backend | El aviso volvería a salir siempre | Guardado en el servidor (`POST /transactions/{id}/duplicates/{other}/dismiss`); el aviso no vuelve a salir |
 | 3 | Inicio, propuestas de compensación | ~~Guardar «descartar propuesta» (`compensaciones_descartadas`)~~ Cerrado en aether-backend | La propuesta volvería a salir | Guardado en el servidor (`POST /transactions/{ingreso}/compensation-proposals/{gasto}/dismiss`) |
 | 4 | Lista de movimientos | ~~Sugerencia de categoría con confianza (`categoria_sugerida`, `categoria_confianza`) en el recurso~~ Cerrado en aether-backend | La lista ofrece «¿es Alimentación?» para confirmar con un toque | `suggested_category` con confianza; la lista ofrece confirmarla como en Firestore |
 | 5 | Lista de movimientos, detalle del ticket y reparto | ~~El ticket dentro de `TransactionResource` (o un `include=receipt`)~~ Cerrado en aether-backend | Hoy haría falta una petición `/receipt` por movimiento | El ticket viene dentro del movimiento (`receipt`) y se ve en la lista, el detalle y el reparto |
 | 6 | Lista de movimientos | ~~`code` de la categoría en `TransactionResource.category`~~ Cerrado en aether-backend | Flowt usa los códigos del catálogo | `category.code` en el recurso |
 | 7 | Añadir movimiento manual «interno» | ~~Ingreso o gasto que no cuenta en estadísticas (`es_interno`) fuera de transferencias y ajustes~~ Cerrado en aether-backend | Movimientos entre cuentas propias que no son traspasos entre carteras | `is_internal` al crear el ingreso o gasto |
-| 8 | Eliminar cartera con deuda | Pasar la deuda de la cartera borrada a otra (modo «deuda» del modal) | Hoy se puede en Firestore | Error claro; los modos «repartir automático» y «manual» sí funcionan (traspasos y archivado) |
-| 9 | Editar cartera (principal / resto) | Cambiar la cartera principal o la de «resto» en una sola operación | La API exige una sola principal activa; el frontend hace dos `PATCH` y, si falla el segundo, quedaría sin principal | Dos `PATCH` seguidos |
-| 10 | Traspaso entre carteras | Tope de objetivo en la cartera destino (el excedente va a la de «resto», como `cappedWalletCredit`) | Una cartera con tope puede pasarse del objetivo | Traspaso sin tope |
+| 8 | Eliminar cartera con deuda | ~~Pasar la deuda de la cartera borrada a otra (modo «deuda» del modal)~~ Cerrado en aether-backend | Hoy se puede en Firestore | `POST /wallets/{id}/close` con modo «deuda»; los modos «automático» y «manual» mandan el mismo reparto que calculaba Firestore |
+| 9 | Editar cartera (principal / resto) | ~~Cambiar la cartera principal o la de «resto» en una sola operación~~ Cerrado en aether-backend | La API exige una sola principal activa; el frontend hace dos `PATCH` y, si falla el segundo, quedaría sin principal | El servidor cambia la principal y la de «resto» en la misma operación; Flowt hace un solo `PATCH` |
+| 10 | Traspaso entre carteras | ~~Tope de objetivo en la cartera destino (el excedente va a la de «resto», como `cappedWalletCredit`)~~ Cerrado en aether-backend | Una cartera con tope puede pasarse del objetivo | El servidor aplica el tope y manda el excedente a la de «resto», como `cappedWalletCredit` |
 | 11 | PIN | ~~Restablecer el PIN volviendo a entrar con Google~~ Cerrado en aether-backend #75 (`intent=reauth`) | | «Restablecer con Google» sale de Flowt a Google y, al volver, quita el PIN y abre «Configura tu PIN», igual que en Firestore. Quitar el PIN desde Ajustes sigue pidiendo haberlo introducido en esta pestaña |
 | 12 | Ajustes, categoría → cartera (revisión automática) | Reglas categoría → cartera para gastos | La asignación automática de gastos por categoría | Error claro en esa pantalla |
 | 13 | Bandeja de correos | ~~Cuerpo del correo en el listado (o `include=body`)~~ Cerrado en aether-backend | Hoy se pide el detalle de cada correo pendiente | `?include=body` en el listado; una sola petición |
@@ -79,4 +79,4 @@ Configuración (no son huecos de código):
 
 1. Importar los datos reales de Firebase en el backend.
 2. Comparar cifras pantalla a pantalla en los dos modos sobre los mismos datos.
-3. Cerrar los huecos que quedan (1, 8, 9, 10 y 12, en camino en el backend).
+3. Cerrar el hueco 12 (reglas categoría → cartera, en camino en el backend).

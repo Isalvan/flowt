@@ -18,7 +18,7 @@ import { api, ApiError, getAllPages, type Paginated } from '../api/client';
 import { useApiSession, startApiSession } from '../api/session';
 import { affects, connectRealtime, onResourceChanged } from '../api/realtime';
 import type { ApiBank, ApiBankEmail, ApiCategory, ApiSubscription, ApiTransaction, ApiWallet } from '../api/types';
-import { toMinor } from '../api/money';
+import { fromMinor, toMinor } from '../api/money';
 import {
   apiTransactionId, categoryIdForKey, mappingContext, rentaToApi, sortByDateDesc, subscriptionInput, toApiDateTime,
   toCorreoHistorico, toHucha, toMovimientos, toPendingEmail, toSuscripcion, walletInput,
@@ -26,7 +26,6 @@ import {
 import { explicitIncomeSplit, splitIncome } from '../utils/incomeSplit';
 import { sanitizeConcepto } from '../utils/sanitize';
 import { isRentaTipo } from '../utils/renta';
-import { cuentaEnEstadisticas } from '../utils/movements';
 import { getNextSubscriptionChargeDate, toLocalDateKey } from '../utils/subscriptions';
 import { useFeedback } from './finance/useFeedback';
 import { useFinanceStats } from './finance/useFinanceStats';
@@ -50,11 +49,6 @@ const asUser = (user: { id: string; email: string; name: string }): User => ({
   uid: user.id, email: user.email, displayName: user.name, photoURL: null,
 } as unknown as User);
 
-/** Feature the API does not have yet: say so instead of pretending it worked. */
-const notInApi = (what: string): never => {
-  throw new Error(`${what} todavía no está disponible con el servidor de Aether.`);
-};
-
 export const useApiFinanceData = (enabled = true): FinanceData => {
   const { inicioPeriodo } = usePreferences();
   const { isLocked } = usePrivacy();
@@ -72,6 +66,8 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
   const [subscriptions, setSubscriptions] = useState<ApiSubscription[]>([]);
   const [pending, setPending] = useState<ApiBankEmail[]>([]);
   const [history, setHistory] = useState<ApiBankEmail[]>([]);
+  // All-time gross totals (what stats/{uid} held in Firestore), from GET /transactions/summary without dates.
+  const [totals, setTotals] = useState<{ income_minor: number; expense_minor: number } | null>(null);
   const [chartMovementsLoading, setChartLoading] = useState(true);
   const [huchasLoading, setWalletsLoading] = useState(true);
 
@@ -94,7 +90,13 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
 
     if (resources.includes('wallets')) run(api.get<{ data: ApiWallet[] }>(`${F}/wallets`), r => setWallets(r.data), () => setWalletsLoading(false));
     if (resources.includes('categories')) run(api.get<{ data: ApiCategory[] }>(`${F}/categories`), r => setCategories(r.data));
-    if (resources.includes('recent')) run(api.get<Paginated<ApiTransaction>>(`${F}/transactions`, { per_page: 10 }), r => setRecent(r.data));
+    if (resources.includes('recent')) {
+      run(api.get<Paginated<ApiTransaction>>(`${F}/transactions`, { per_page: 10 }), r => setRecent(r.data));
+      run(api.get<{ data: { totals: { currency: string; income_minor: number; expense_minor: number }[] } }>(`${F}/transactions/summary`), r => {
+        const eur = r.data.totals.find(t => t.currency === 'EUR') ?? r.data.totals[0];
+        setTotals({ income_minor: eur?.income_minor ?? 0, expense_minor: eur?.expense_minor ?? 0 });
+      });
+    }
     if (resources.includes('chart')) {
       run(getAllPages<ApiTransaction>(`${F}/transactions`, { from: dayKey(windowStart), per_page: 500 }), setChart, () => setChartLoading(false));
     }
@@ -116,7 +118,7 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
     setOlder({ status: 'idle', items: [] });
     if (!active) {
       // Locked or signed out: nothing financial stays in memory.
-      setWallets([]); setCategories([]); setRecent([]); setChart([]); setSubscriptions([]); setPending([]); setHistory([]);
+      setWallets([]); setCategories([]); setRecent([]); setChart([]); setSubscriptions([]); setPending([]); setHistory([]); setTotals(null);
       return;
     }
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -156,16 +158,11 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
   const pendingEmails: PendingEmail[] = useMemo(() => pending.map(toPendingEmail), [pending]);
   const historicoCorreos: CorreoHistorico[] = useMemo(() => history.map(toCorreoHistorico), [history]);
 
-  // stats/{uid} does not exist in the API: totals come from the movements loaded so far.
+  // Same figures as stats/{uid}: gross all-time income and expenses, without transfers, adjustments or internal movements.
   const userStats = useMemo(() => {
-    if (!active) return null;
-    let total_ingresos = 0, total_gastos = 0;
-    for (const m of [...chartMovements, ...olderMovements]) {
-      if (!cuentaEnEstadisticas(m)) continue;
-      if (m.tipo === 'ingreso') total_ingresos += m.importe; else total_gastos += m.importe;
-    }
-    return { total_ingresos: Math.round(total_ingresos * 100) / 100, total_gastos: Math.round(total_gastos * 100) / 100 };
-  }, [active, chartMovements, olderMovements]);
+    if (!active || !totals) return null;
+    return { total_ingresos: fromMinor(totals.income_minor), total_gastos: fromMinor(totals.expense_minor) };
+  }, [active, totals]);
 
   const loadOlderMovements = useCallback(async () => {
     if (!active || older.status === 'loading' || older.status === 'loaded') return;
@@ -238,17 +235,7 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
       requireActive();
       const current = editingId ? walletById(editingId) : undefined;
       const body = walletInput(newHucha, current);
-      // The API allows one active primary wallet: hand the role over first, as Firestore did in one transaction.
-      if (body.wallet_type === 'primary') {
-        for (const other of wallets.filter(w => w.id !== editingId && w.is_active && w.wallet_type === 'primary')) {
-          await api.patch(`${F}/wallets/${other.id}`, { wallet_type: 'standard' });
-        }
-      }
-      if (body.allocation_type === 'remainder') {
-        for (const other of wallets.filter(w => w.id !== editingId && w.allocation_type === 'remainder')) {
-          await api.patch(`${F}/wallets/${other.id}`, { allocation_type: 'fixed', fixed_allocation_minor: 0, allocation_basis_points: null });
-        }
-      }
+      // The server hands over «principal» and «resto» in the same operation, as Firestore did in one transaction.
       if (editingId) await api.patch(`${F}/wallets/${editingId}`, body);
       else await api.post(`${F}/wallets`, body);
       showToast(editingId ? 'Cartera actualizada' : 'Cartera creada', 'success');
@@ -258,15 +245,9 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
     }
   };
 
-  const archiveOrDelete = async (id: string) => {
-    try {
-      await api.delete(`${F}/wallets/${id}`);
-    } catch (error) {
-      // With movements or open debts the API refuses to delete: archive it instead (it can be restored).
-      if (error instanceof ApiError && error.status === 409) await api.patch(`${F}/wallets/${id}`, { is_active: false });
-      else throw error;
-    }
-  };
+  /** Closes a wallet on the server: archived when it has history, deleted otherwise. */
+  const closeWallet = (id: string, body: { mode: 'auto' | 'manual' | 'debt'; allocations?: { wallet_id: string; amount_minor: number }[]; debt_assignee_wallet_id?: string }) =>
+    api.post(`${F}/wallets/${id}/close`, body);
 
   const handleDeleteHucha = async (hucha: Hucha, deleteMode?: 'auto' | 'manual' | 'debt', manualDistributions?: Record<string, number>, debtAssignedTo?: string) => {
     if (hucha.es_suscripciones) { showToast('Esta cartera es gestionada automáticamente por tus suscripciones.'); return; }
@@ -279,7 +260,7 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
         onConfirm: async () => {
           try {
             requireActive();
-            await archiveOrDelete(hucha.id);
+            await closeWallet(hucha.id, { mode: 'auto' });
             showToast('Cartera eliminada', 'success');
           } catch (error) {
             showToast(errorMessage(error, 'Error al eliminar la cartera.'));
@@ -293,16 +274,16 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
     try {
       requireActive();
       if (deleteMode === 'debt') {
-        void debtAssignedTo;
-        notInApi('Pasar la deuda de una cartera a otra');
+        if (!debtAssignedTo) { showToast('Elige la cartera que se queda con la deuda.'); return; }
+        await closeWallet(hucha.id, { mode: 'debt', debt_assignee_wallet_id: debtAssignedTo });
+        showToast('Cartera eliminada y deuda transferida', 'success');
+        return;
       }
+      // The split is computed here, exactly as Firestore did, and sent as the allocation.
       const remaining = huchas.filter(h => h.id !== hucha.id && h.activa !== false);
       const shares = deleteMode === 'auto' ? splitIncome(hucha.saldo_acumulado, remaining, { plain: true }).saldos : manualDistributions ?? {};
-      for (const [toId, euros] of Object.entries(shares)) {
-        const minor = toMinor(euros);
-        if (minor > 0) await transfer(hucha.id, toId, minor, `Reparto al eliminar «${hucha.nombre}»`);
-      }
-      await archiveOrDelete(hucha.id);
+      const allocations = Object.entries(shares).map(([wallet_id, euros]) => ({ wallet_id, amount_minor: toMinor(euros) })).filter(a => a.amount_minor > 0);
+      await closeWallet(hucha.id, { mode: 'manual', allocations });
       showToast('Cartera eliminada y fondos repartidos', 'success');
     } catch (error) {
       console.error('Error al eliminar la cartera:', error);
