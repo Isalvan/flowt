@@ -77,12 +77,35 @@ export async function loginWithPassword(email: string, password: string): Promis
   await refreshApiSession();
 }
 
+/** Where the backend sends the browser back: this app's root, which must be in AETHER_GOOGLE_RETURN_URLS. */
+const returnUrl = (): string => (typeof window === 'undefined' ? '' : `${window.location.origin}/`);
+
 /** Google sign-in is a full-page redirect through the backend; it comes back with `?google=ok|error`. */
-export const googleRedirectUrl = (base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')): string =>
-  `${base}/api/v1/auth/google/redirect?intent=login`;
+export const googleRedirectUrl = (
+  intent: 'login' | 'reauth' = 'login',
+  base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, ''),
+  back = returnUrl(),
+): string => `${base}/api/v1/auth/google/redirect?intent=${intent}${back ? `&return=${encodeURIComponent(back)}` : ''}`;
 
 export function startGoogleLogin(): void {
-  window.location.assign(googleRedirectUrl());
+  window.location.assign(googleRedirectUrl('login'));
+}
+
+/** Re-enters with the linked Google account to reset a forgotten PIN (the page leaves Flowt). */
+const REAUTH_KEY = 'flowt:google-reauth';
+
+export function startGoogleReauth(): void {
+  try { sessionStorage.setItem(REAUTH_KEY, '1'); } catch { /* the backend action still identifies it */ }
+  window.location.assign(googleRedirectUrl('reauth'));
+}
+
+/** Result of a `reauth` round trip, read once by the PIN logic after the redirect. */
+let reauthResult: { ok: true } | { ok: false; message: string } | null = null;
+
+export function takeGoogleReauthResult(): typeof reauthResult {
+  const result = reauthResult;
+  reauthResult = null;
+  return result;
 }
 
 const GOOGLE_ERRORS: Record<string, string> = {
@@ -92,6 +115,7 @@ const GOOGLE_ERRORS: Record<string, string> = {
   provider_error: 'Google no ha completado el inicio de sesión. Inténtalo de nuevo.',
   unauthenticated: 'Inicia sesión primero.',
   already_linked: 'Esa cuenta de Google ya está vinculada a otro usuario.',
+  reauth_mismatch: 'No se pudo verificar la identidad.',
 };
 
 /** Reads and removes `?google=…` from the URL after the backend redirect. Returns an error message, if any. */
@@ -100,9 +124,14 @@ export function consumeGoogleReturn(location: Location = window.location, histor
   const result = params.get('google');
   if (!result) return null;
   const code = params.get('code') ?? '';
+  const action = params.get('action');
   for (const key of ['google', 'code', 'action']) params.delete(key);
   const qs = params.toString();
   history.replaceState(null, '', `${location.pathname}${qs ? `?${qs}` : ''}${location.hash}`);
+  let wasReauth = false;
+  try { wasReauth = sessionStorage.getItem(REAUTH_KEY) === '1'; sessionStorage.removeItem(REAUTH_KEY); } catch { /* ignore */ }
+  if (result === 'ok' && action === 'reauthenticated') { reauthResult = { ok: true }; return null; }
+  if (wasReauth || code === 'reauth_mismatch') { reauthResult = { ok: false, message: GOOGLE_ERRORS.reauth_mismatch }; return null; }
   return result === 'ok' ? null : GOOGLE_ERRORS[code] ?? 'No se pudo iniciar sesión con Google.';
 }
 
@@ -129,6 +158,7 @@ export function startApiSession(): void {
 export function resetApiSessionForTests(next: Partial<ApiSessionState> = {}): void {
   started = false;
   loading = null;
+  reauthResult = null;
   state = { status: 'loading', user: null, error: null, ...next };
   listeners.forEach(listener => listener());
 }

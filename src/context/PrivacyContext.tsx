@@ -6,7 +6,7 @@ import { signInWithGoogle } from '../native/googleSignIn';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { isApiBackend } from '../api/backend';
 import { api, ApiError } from '../api/client';
-import { getApiSession, startApiSession, subscribeApiSession } from '../api/session';
+import { getApiSession, startApiSession, startGoogleReauth, subscribeApiSession, takeGoogleReauthResult } from '../api/session';
 import type { ApiSettings } from '../api/types';
 
 /**
@@ -43,6 +43,9 @@ interface PrivacyContextType {
   setPin: (pin: string) => Promise<void>;
   verifyAndUnlock: (pin: string) => Promise<boolean>;
   resetPinWithGoogle: () => Promise<boolean>;
+  /** Message for a failed "Restablecer con Google" that came back from a redirect (API mode). */
+  recoveryError: string | null;
+  clearRecoveryError: () => void;
   removePin: () => Promise<void>;
   formatCurrency: (value: number) => string;
   formatPlainCurrency: (value: number) => string;
@@ -95,6 +98,8 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isPinModalOpen, setIsPinModalOpen] = useState<boolean>(false);
   const [pinModalMode, setPinModalMode] = useState<'enter' | 'create' | 'confirm'>('enter');
   const [tempNewPin, setTempNewPin] = useState<string>('');
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const clearRecoveryError = useCallback(() => setRecoveryError(null), []);
   const [pinCallback, setPinCallback] = useState<((success: boolean) => void) | null>(null);
 
   const [memoryPin, setMemoryPin] = useState<string | null>(null);
@@ -182,6 +187,30 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
         try {
           const { data } = await api.get<{ data: ApiSettings }>('/api/v1/flowt/settings');
           setHasPin(data.has_pin);
+          const reauth = takeGoogleReauthResult();
+          if (reauth?.ok) {
+            // Back from "Restablecer con Google": the server lets us drop the PIN once, without it.
+            try {
+              await api.delete('/api/v1/flowt/settings/pin');
+            } catch (e) {
+              console.error('Error resetting PIN:', e);
+              setRecoveryError('No se pudo verificar la identidad.');
+              setPinModalMode('enter');
+              setIsPinModalOpen(true);
+              return;
+            }
+            biometrics.disableBiometric(uid);
+            setHasPin(false);
+            setIsLocked(false);
+            setPinModalMode('create');
+            setTempNewPin('');
+            setPinCallback(null);
+            setIsPinModalOpen(true);
+          } else if (reauth) {
+            setRecoveryError(reauth.message);
+            setPinModalMode('enter');
+            setIsPinModalOpen(true);
+          }
         } catch (e) {
           console.error('Error fetching PIN settings', e);
           setHasPin(false);
@@ -273,6 +302,7 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   const closePinModal = useCallback(() => {
+    setRecoveryError(null);
     setIsPinModalOpen(false);
     setTempNewPin('');
     setPinCallback(null);
@@ -340,8 +370,11 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [userId, disableBiometric]);
 
   const resetPinWithGoogle = useCallback(async (): Promise<boolean> => {
-    // The API has no PIN reset by re-authenticating: see docs/MIGRACION-API.md.
-    if (isApiBackend) return false;
+    // API: full-page round trip through Google; the reset finishes when the app loads again.
+    if (isApiBackend) {
+      startGoogleReauth();
+      return new Promise<boolean>(() => {});
+    }
     try {
       // Re-authenticate user to prove identity
       const result = await signInWithGoogle(auth, { selectAccount: true });
@@ -361,6 +394,7 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [userId, removePin]);
 
   const verifyAndUnlock = useCallback(async (pin: string): Promise<boolean> => {
+    setRecoveryError(null);
     if (isApiBackend) {
       try {
         await api.post('/api/v1/flowt/settings/pin/verify', { pin });
@@ -445,6 +479,8 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setPin,
         verifyAndUnlock,
         resetPinWithGoogle,
+        recoveryError,
+        clearRecoveryError,
         removePin,
         formatCurrency,
         formatPlainCurrency,

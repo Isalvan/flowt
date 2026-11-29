@@ -6,7 +6,7 @@ Guía del lado del backend: `aether-backend/docs/frontend/migracion-flowt.md`.
 
 ## Cómo probarlo
 
-1. Arranca el backend en el PC (`docker compose up -d` en `aether-backend`). En su `.env`, `AETHER_GOOGLE_RETURN_URL=http://localhost:5173/` si vas a entrar con Google.
+1. Arranca el backend en el PC (`docker compose up -d` en `aether-backend`). En su `.env`, `AETHER_GOOGLE_RETURN_URLS=http://localhost:5173/` si vas a entrar con Google (Flowt pide volver a su propia dirección; la consola sigue con `AETHER_GOOGLE_RETURN_URL`).
 2. En Flowt: `npm run dev` y abre `http://localhost:5173/?backend=api`. La elección se guarda en el navegador; `?backend=firestore` o `?backend=default` vuelven atrás. Para una compilación entera en modo API: `VITE_DATA_BACKEND=api`.
 3. Entra con el correo y la contraseña de tu cuenta de Aether, o con Google. Flowt se activa solo para la cuenta si está disponible.
 
@@ -20,7 +20,7 @@ Para tener datos reales hay que importar antes la exportación de Firebase en el
 |---|---|
 | Interruptor Firestore/API | `src/api/backend.ts` |
 | Cliente HTTP: cookies de sesión, CSRF (`X-XSRF-TOKEN`), reintento tras 419, errores en español | `src/api/client.ts` |
-| Sesión: `/auth/me`, contraseña, Google por redirección, activación de Flowt | `src/api/session.ts` |
+| Sesión: `/auth/me`, contraseña, Google por redirección (con `return` y `reauth`), activación de Flowt | `src/api/session.ts` |
 | Tiempo real: Reverb (`users.{id}`, `resource.changed`) y, sin websocket, recarga al volver a la ventana y tras cada escritura | `src/api/realtime.ts` |
 | Traducción API ↔ tipos de pantalla (`Movimiento`, `Hucha`, `Suscripcion`), céntimos ↔ euros | `src/api/mappers.ts`, `src/api/money.ts` |
 | Datos y acciones de las pantallas | `src/hooks/useApiFinanceData.ts` (mismo contrato que `useFinanceData`) |
@@ -61,7 +61,7 @@ Lo que la API todavía no permite. No se ha parcheado en el frontend: la app avi
 | 8 | Eliminar cartera con deuda | Pasar la deuda de la cartera borrada a otra (modo «deuda» del modal) | Hoy se puede en Firestore | Error claro; los modos «repartir automático» y «manual» sí funcionan (traspasos y archivado) |
 | 9 | Editar cartera (principal / resto) | Cambiar la cartera principal o la de «resto» en una sola operación | La API exige una sola principal activa; el frontend hace dos `PATCH` y, si falla el segundo, quedaría sin principal | Dos `PATCH` seguidos |
 | 10 | Traspaso entre carteras | Tope de objetivo en la cartera destino (el excedente va a la de «resto», como `cappedWalletCredit`) | Una cartera con tope puede pasarse del objetivo | Traspaso sin tope |
-| 11 | PIN | Restablecer el PIN volviendo a entrar con Google, y quitarlo sin conocer el PIN actual | Quien olvida el PIN no puede recuperarlo desde Flowt | «Restablecer con Google» no está disponible; quitar el PIN pide haberlo introducido en esta pestaña |
+| 11 | PIN | ~~Restablecer el PIN volviendo a entrar con Google~~ Cerrado en aether-backend #75 (`intent=reauth`) | | «Restablecer con Google» sale de Flowt a Google y, al volver, quita el PIN y abre «Configura tu PIN», igual que en Firestore. Quitar el PIN desde Ajustes sigue pidiendo haberlo introducido en esta pestaña |
 | 12 | Ajustes, categoría → cartera (revisión automática) | Reglas categoría → cartera para gastos | La asignación automática de gastos por categoría | Error claro en esa pantalla |
 | 13 | Bandeja de correos | Cuerpo del correo en el listado (o `include=body`) | Hoy se pide el detalle de cada correo pendiente | Una petición por correo pendiente (son pocos) |
 | 14 | Lectura de tickets | Código de catálogo de la categoría sugerida | La API devuelve el id de la cuenta | Se busca por etiqueta; si no, «Otros gastos» |
@@ -69,7 +69,7 @@ Lo que la API todavía no permite. No se ha parcheado en el frontend: la app avi
 
 Configuración (no son huecos de código):
 
-- `AETHER_GOOGLE_RETURN_URL` es una sola URL: o vuelve a la consola del backend o a Flowt.
+- La dirección de Flowt (origen + `/`) tiene que estar en `AETHER_GOOGLE_RETURN_URLS` del backend para entrar con Google y para «Restablecer con Google».
 - En producción, el origen de Flowt tiene que estar en `SANCTUM_STATEFUL_DOMAINS` y `CORS_ALLOWED_ORIGINS`, o servirse detrás del mismo dominio que la API.
 
 ## Antes de cambiar el interruptor por defecto
