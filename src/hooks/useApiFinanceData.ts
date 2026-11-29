@@ -525,6 +525,7 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
     const label = nextDate.toLocaleDateString('es-ES', { day: 'numeric', month: 'long' });
     setConfirmModal({
       title: 'Cancelar Suscripción',
+      confirmLabel: 'Cancelar',
       message: `"${s.nombre}" se eliminará automáticamente el ${label} (próximo cobro). Hasta entonces sigue activa.`,
       onConfirm: async () => {
         try {
