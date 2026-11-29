@@ -4,7 +4,9 @@ import { getFirestore } from "firebase/firestore";
 import { isNativeApp } from "./native/platform";
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  // Without a key the SDK throws on load; a placeholder lets the demo and the aether-backend
+  // mode run without a Firebase project (nothing calls Firebase in those modes).
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'not-configured',
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
   storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,

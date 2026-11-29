@@ -1,0 +1,169 @@
+/**
+ * HTTP client for aether-backend: first-party Sanctum session (cookies), not tokens.
+ *
+ * - Every request goes with `credentials: 'include'` and `Accept: application/json`.
+ * - Before the first write it asks for `/sanctum/csrf-cookie` and then sends the
+ *   `XSRF-TOKEN` cookie back (URL-decoded) as `X-XSRF-TOKEN`. A 419 (expired token)
+ *   refreshes the cookie and retries once.
+ * - In development the Vite proxy forwards `/api`, `/sanctum` and `/broadcasting`, so
+ *   the base URL stays empty and everything is same-origin. `VITE_API_BASE_URL` points
+ *   to another origin (it then has to be in the backend's SANCTUM_STATEFUL_DOMAINS and
+ *   CORS_ALLOWED_ORIGINS).
+ */
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly errors: Record<string, string[]>;
+  readonly body: unknown;
+
+  constructor(status: number, message: string, errors: Record<string, string[]> = {}, body: unknown = null) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.errors = errors;
+    this.body = body;
+  }
+
+  /** First validation message, or the general one: what the user should read. */
+  get userMessage(): string {
+    const first = Object.values(this.errors).flat()[0];
+    return first || this.message;
+  }
+}
+
+export const readXsrfCookie = (cookies: string = typeof document === 'undefined' ? '' : document.cookie): string | null => {
+  const match = cookies.split(/;\s*/).find(part => part.startsWith('XSRF-TOKEN='));
+  if (!match) return null;
+  try { return decodeURIComponent(match.slice('XSRF-TOKEN='.length)); }
+  catch { return null; }
+};
+
+let csrfRequest: Promise<void> | null = null;
+
+export function ensureCsrfCookie(force = false): Promise<void> {
+  if (!force && readXsrfCookie()) return Promise.resolve();
+  if (!csrfRequest || force) {
+    csrfRequest = fetch(`${API_BASE_URL}/sanctum/csrf-cookie`, { credentials: 'include', headers: { Accept: 'application/json' } })
+      .then(response => {
+        if (!response.ok) throw new ApiError(response.status, 'No se pudo preparar la sesión con el servidor.');
+      })
+      .finally(() => { csrfRequest = null; });
+  }
+  return csrfRequest;
+}
+
+type Query = Record<string, string | number | boolean | null | undefined>;
+
+export interface RequestOptions {
+  query?: Query;
+  body?: unknown;
+  signal?: AbortSignal;
+}
+
+export const buildUrl = (path: string, query?: Query): string => {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value === undefined || value === null || value === '') continue;
+    params.set(key, String(value));
+  }
+  const qs = params.toString();
+  return `${API_BASE_URL}${path}${qs ? `?${qs}` : ''}`;
+};
+
+/** Listeners for "the session is gone" (401), so the app can go back to the sign-in screen. */
+const unauthorizedListeners = new Set<() => void>();
+export const onUnauthorized = (listener: () => void): (() => void) => {
+  unauthorizedListeners.add(listener);
+  return () => unauthorizedListeners.delete(listener);
+};
+
+/** Listeners for every successful write, so screens can refetch without websockets. */
+const writeListeners = new Set<(path: string) => void>();
+export const onApiWrite = (listener: (path: string) => void): (() => void) => {
+  writeListeners.add(listener);
+  return () => writeListeners.delete(listener);
+};
+
+async function parse(response: Response): Promise<unknown> {
+  if (response.status === 204) return null;
+  const text = await response.text();
+  if (!text) return null;
+  try { return JSON.parse(text); }
+  catch { return text; }
+}
+
+const defaultMessage = (status: number): string => {
+  if (status === 401) return 'Tu sesión ha caducado. Vuelve a iniciar sesión.';
+  if (status === 403) return 'Flowt no está activado para tu cuenta.';
+  if (status === 404) return 'No se ha encontrado.';
+  if (status === 409) return 'No se puede hacer ahora: hay datos que lo impiden.';
+  if (status === 419) return 'La sesión ha caducado. Recarga la página.';
+  if (status === 423) return 'Bloqueado temporalmente por demasiados intentos.';
+  if (status === 429) return 'Demasiadas solicitudes. Espera un momento.';
+  if (status >= 500) return 'El servidor ha fallado. Inténtalo de nuevo.';
+  return 'No se ha podido completar la operación.';
+};
+
+export async function apiRequest<T = unknown>(method: string, path: string, options: RequestOptions = {}, retried = false): Promise<T> {
+  const write = method !== 'GET' && method !== 'HEAD';
+  if (write) await ensureCsrfCookie();
+  const headers: Record<string, string> = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  const xsrf = write ? readXsrfCookie() : null;
+  if (xsrf) headers['X-XSRF-TOKEN'] = xsrf;
+
+  let response: Response;
+  try {
+    response = await fetch(buildUrl(path, options.query), {
+      method,
+      credentials: 'include',
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: options.signal,
+    });
+  } catch (cause) {
+    if ((cause as Error)?.name === 'AbortError') throw cause;
+    throw new ApiError(0, 'No se pudo conectar con el servidor de Flowt.');
+  }
+
+  if (response.status === 419 && write && !retried) {
+    await ensureCsrfCookie(true);
+    return apiRequest<T>(method, path, options, true);
+  }
+
+  const body = await parse(response);
+  if (!response.ok) {
+    const data = (body && typeof body === 'object' ? body : {}) as { message?: unknown; errors?: unknown };
+    const errors = data.errors && typeof data.errors === 'object' ? data.errors as Record<string, string[]> : {};
+    const message = typeof data.message === 'string' && data.message ? data.message : defaultMessage(response.status);
+    if (response.status === 401) unauthorizedListeners.forEach(listener => listener());
+    throw new ApiError(response.status, message, errors, body);
+  }
+  if (write) writeListeners.forEach(listener => listener(path));
+  return body as T;
+}
+
+export const api = {
+  get: <T>(path: string, query?: Query, signal?: AbortSignal) => apiRequest<T>('GET', path, { query, signal }),
+  post: <T>(path: string, body?: unknown) => apiRequest<T>('POST', path, { body: body ?? {} }),
+  put: <T>(path: string, body?: unknown) => apiRequest<T>('PUT', path, { body: body ?? {} }),
+  patch: <T>(path: string, body?: unknown) => apiRequest<T>('PATCH', path, { body: body ?? {} }),
+  delete: <T>(path: string, body?: unknown) => apiRequest<T>('DELETE', path, body === undefined ? {} : { body }),
+};
+
+export interface Paginated<T> {
+  data: T[];
+  meta?: { current_page: number; last_page: number; per_page: number; total: number };
+}
+
+/** Walks every page of a paginated listing (bounded, so a bad `meta` cannot loop for ever). */
+export async function getAllPages<T>(path: string, query: Query = {}, maxPages = 50, signal?: AbortSignal): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const result = await api.get<Paginated<T>>(path, { ...query, page }, signal);
+    items.push(...result.data);
+    if (!result.meta || result.meta.current_page >= result.meta.last_page) break;
+  }
+  return items;
+}

@@ -1,3 +1,4 @@
+import { useState, type FormEvent } from 'react';
 import { ArrowRight, ArrowUpRight, Lock, PiggyBank, Plane, ShoppingBag } from 'lucide-react';
 import { FlowtLogo } from '../common/FlowtLogo';
 import { walletAccent } from '../../utils/walletAccent';
@@ -7,6 +8,37 @@ interface LoginScreenProps {
   onDemo: () => void;
   /** The account that just signed in is not allowed to use Flowt. */
   accessDenied?: boolean;
+  /** Aether account (API mode): email and password, besides Google. */
+  onPasswordLogin?: (email: string, password: string) => Promise<void>;
+  /** Why the last sign-in failed. */
+  error?: string | null;
+}
+
+/** Email and password for an Aether account; only shown when Flowt runs on aether-backend. */
+function PasswordLogin({ onSubmit }: { onSubmit: (email: string, password: string) => Promise<void> }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [pending, setPending] = useState(false);
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (pending) return;
+    setPending(true);
+    try { await onSubmit(email, password); setPassword(''); }
+    catch { /* The message arrives through `error`. */ }
+    finally { setPending(false); }
+  };
+  const field = 'h-11 w-full rounded-xl border border-line-strong bg-surface-2 px-3 text-sm text-ink focus:outline-none focus-visible:border-brand';
+  return (
+    <form onSubmit={submit} className="mt-4 grid max-w-lg gap-2.5 sm:grid-cols-[1fr_1fr_auto]" aria-label="Acceder con tu cuenta de Aether">
+      <input type="email" name="email" autoComplete="username" required placeholder="Correo" aria-label="Correo"
+        value={email} onChange={event => setEmail(event.target.value)} disabled={pending} className={field} />
+      <input type="password" name="password" autoComplete="current-password" required placeholder="Contraseña" aria-label="Contraseña"
+        value={password} onChange={event => setPassword(event.target.value)} disabled={pending} className={field} />
+      <button type="submit" disabled={pending} className="dashboard-secondary-button h-11 !px-4 !text-sm disabled:opacity-50">
+        {pending ? 'Entrando…' : 'Entrar'}
+      </button>
+    </form>
+  );
 }
 
 const GoogleMark = () => (
@@ -95,7 +127,7 @@ const SplitPreview = () => (
   </div>
 );
 
-export function LoginScreen({ onLogin, onDemo, accessDenied = false }: LoginScreenProps) {
+export function LoginScreen({ onLogin, onDemo, accessDenied = false, onPasswordLogin, error = null }: LoginScreenProps) {
   return (
     <main className="app-canvas min-h-dvh font-sans">
       <div className="mx-auto grid min-h-dvh w-full max-w-6xl content-center items-center gap-8 px-5 py-8 sm:px-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
@@ -152,6 +184,12 @@ export function LoginScreen({ onLogin, onDemo, accessDenied = false }: LoginScre
               />
             </button>
           </div>
+
+          {onPasswordLogin && <PasswordLogin onSubmit={onPasswordLogin} />}
+
+          {error && (
+            <p role="alert" className="notice is-danger mt-4 max-w-lg">{error}</p>
+          )}
 
           {accessDenied && (
             <p role="alert" className="notice is-danger mt-4 max-w-lg">

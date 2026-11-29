@@ -4,6 +4,10 @@ import { auth, db } from '../firebase';
 import { usePrivacy } from '../context/PrivacyContext';
 import { useCategories } from './useCategories';
 import type { Hucha } from '../types';
+import { isApiBackend } from '../api/backend';
+
+/** aether-backend has no category → wallet rules yet (docs/MIGRACION-API.md). */
+const NOT_IN_API = 'Esta opción todavía no está disponible con el servidor de Aether.';
 
 export type CategoryHuchas = Record<string, string>;
 const demoKey = 'flowt-demo-category-huchas';
@@ -34,12 +38,17 @@ export function useCategoryHuchas(userId: string | undefined, huchas: Hucha[], d
       });
       return () => { cancelled = true; };
     }
+    if (isApiBackend) {
+      queueMicrotask(() => setState({ owner, map: {}, loaded: true, error: NOT_IN_API }));
+      return;
+    }
     return onSnapshot(doc(db, 'review_configuration', owner), snapshot => {
       setState({ owner, map: readCategoryHuchas(snapshot.data()?.category_huchas), loaded: true, error: '' });
     }, () => setState({ owner, map: {}, loaded: false, error: 'No se pudo cargar la configuración. Inténtalo de nuevo.' }));
   }, [owner, demo, isLocked]);
 
   const setCategoryHucha = async (category: string, huchaId: string) => {
+    if (isApiBackend && !demo) throw new Error(NOT_IN_API);
     if (isLocked || !owner || (!demo && auth.currentUser?.uid !== owner)) throw new Error('Desbloquea Flowt e inicia sesión para guardar.');
     if (huchaId && !validCategory(category, 'gasto')) throw new Error('Elige una categoría de gasto válida.');
     if (huchaId && !huchas.some(h => h.id === huchaId && h.activa !== false && !h.es_metalico && !h.es_interno && (demo || h.id_propietario === owner))) throw new Error('Elige una hucha activa para gastos bancarios.');

@@ -1,10 +1,23 @@
 /// <reference types="vitest" />
 import { defineConfig } from 'vitest/config'
+import { loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  // aether-backend in development: same origin through the proxy, so there is no CORS and
+  // the Sanctum session cookie just works. AETHER_API_URL points elsewhere if needed.
+  const backend = loadEnv(mode, process.cwd(), '').AETHER_API_URL || 'http://localhost:8000'
+  const proxied = { target: backend, changeOrigin: false, xfwd: true }
+  return {
+  server: {
+    proxy: {
+      '/api': proxied,
+      '/sanctum': proxied,
+      '/broadcasting': proxied,
+    },
+  },
   plugins: [
     react(),
     VitePWA({
@@ -48,7 +61,8 @@ export default defineConfig({
         // The 950 kB source logo is still served, but no screen shows it: keep it out of the precache.
         globIgnores: ['**/node_modules/**/*', 'flowt-logo.png', 'landing/**'],
         // The landing is a static page of its own: never answer it with the app shell.
-        navigateFallbackDenylist: [/^\/landing/],
+        // Neither may the backend routes the browser navigates to (Google sign-in redirects).
+        navigateFallbackDenylist: [/^\/landing/, /^\/(api|sanctum|broadcasting)\//],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true
@@ -74,4 +88,5 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: './src/test/setup.tsx',
   },
+  }
 })

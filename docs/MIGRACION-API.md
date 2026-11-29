@@ -1,0 +1,79 @@
+# Flowt sobre aether-backend (migración en curso)
+
+Flowt puede leer y escribir sus datos en la API de [aether-backend](https://github.com/Isalvan/aether-backend) en lugar de Firestore. **Firestore sigue siendo el origen por defecto**: el modo API solo se activa a propósito y la app de cada día no cambia.
+
+Guía del lado del backend: `aether-backend/docs/frontend/migracion-flowt.md`.
+
+## Cómo probarlo
+
+1. Arranca el backend en el PC (`docker compose up -d` en `aether-backend`). En su `.env`, `AETHER_GOOGLE_RETURN_URL=http://localhost:5173/` si vas a entrar con Google.
+2. En Flowt: `npm run dev` y abre `http://localhost:5173/?backend=api`. La elección se guarda en el navegador; `?backend=firestore` o `?backend=default` vuelven atrás. Para una compilación entera en modo API: `VITE_DATA_BACKEND=api`.
+3. Entra con el correo y la contraseña de tu cuenta de Aether, o con Google. Flowt se activa solo para la cuenta si está disponible.
+
+El proxy de Vite manda `/api`, `/sanctum` y `/broadcasting` a `http://localhost:8000` (`AETHER_API_URL` para otro destino), así que todo es del mismo origen y no hace falta CORS. Variables nuevas en `.env.example`.
+
+Para tener datos reales hay que importar antes la exportación de Firebase en el backend (`aether-backend/docs/flowt/importacion.md`).
+
+## Cómo está hecho
+
+| Pieza | Archivo |
+|---|---|
+| Interruptor Firestore/API | `src/api/backend.ts` |
+| Cliente HTTP: cookies de sesión, CSRF (`X-XSRF-TOKEN`), reintento tras 419, errores en español | `src/api/client.ts` |
+| Sesión: `/auth/me`, contraseña, Google por redirección, activación de Flowt | `src/api/session.ts` |
+| Tiempo real: Reverb (`users.{id}`, `resource.changed`) y, sin websocket, recarga al volver a la ventana y tras cada escritura | `src/api/realtime.ts` |
+| Traducción API ↔ tipos de pantalla (`Movimiento`, `Hucha`, `Suscripcion`), céntimos ↔ euros | `src/api/mappers.ts`, `src/api/money.ts` |
+| Datos y acciones de las pantallas | `src/hooks/useApiFinanceData.ts` (mismo contrato que `useFinanceData`) |
+| Categorías y bancos | `src/context/api/` |
+| Preferencias y PIN | `PreferencesContext.tsx` y `PrivacyContext.tsx` (rama por modo) |
+| Lectura de tickets | `src/utils/ticketApi.ts` (`POST /flowt/receipts/scan`) |
+
+Las pantallas no se han tocado: siguen usando sus tipos y reciben los datos de la API ya traducidos. El dinero viaja en céntimos enteros y solo se pasa a euros al mostrarlo. El cliente nunca escribe un saldo: lo calcula el servidor.
+
+Equivalencias principales:
+
+- Borrar un movimiento es **anularlo** (`POST /transactions/{id}/void`).
+- Cambiar de cartera o convertir gasto ↔ ingreso es **corregirlo** (`POST /transactions/{id}/correct`).
+- Una transferencia es un solo movimiento en la API y dos patas en pantalla (`{id}:out`, `{id}:in`).
+- Un ingreso sin cartera lo reparte el servidor con las reglas de nómina.
+- Borrar una cartera con movimientos la **archiva** (la API responde 409 al borrado y se pasa a `is_active=false`).
+- El PIN lo guarda el servidor; el navegador ya no guarda ningún hash.
+
+## Qué sigue en Firebase
+
+- Conexiones con asistentes, consentimiento MCP e historial de revisiones automáticas (otro servicio; la guía del backend lo deja así).
+- Acceso manual (ruta oculta de acceso con usuario y contraseña de Firebase) y la app Android (inicio de sesión nativo y notificaciones push).
+- El modo demo es local y funciona igual en los dos modos.
+
+## Huecos de la API
+
+Lo que la API todavía no permite. No se ha parcheado en el frontend: la app avisa con «todavía no está disponible con el servidor de Aether» o lo aproxima como se indica.
+
+| # | Pantalla | Qué falta | Por qué importa | Qué hace hoy el modo API |
+|---|---|---|---|---|
+| 1 | Inicio (saldo actual, ingresos y gastos históricos) | Totales históricos de ingresos y gastos (lo que era `stats/{uid}`), p. ej. en `meta` del listado o `GET /transactions/summary` | Sin ellos hay que descargar todo el histórico para la cifra principal de Inicio | Suma solo lo cargado: la ventana del gráfico y, si se pide, el histórico |
+| 2 | Inicio, aviso de cargos duplicados | Guardar «no es duplicado» (`duplicados_descartados`) | El aviso volvería a salir siempre | Error claro al descartar |
+| 3 | Inicio, propuestas de compensación | Guardar «descartar propuesta» (`compensaciones_descartadas`) | La propuesta volvería a salir | Error claro al descartar |
+| 4 | Lista de movimientos | Sugerencia de categoría con confianza (`categoria_sugerida`, `categoria_confianza`) en el recurso | La lista ofrece «¿es Alimentación?» para confirmar con un toque | No se muestran sugerencias del servidor |
+| 5 | Lista de movimientos, detalle del ticket y reparto | El ticket dentro de `TransactionResource` (o un `include=receipt`) | Hoy haría falta una petición `/receipt` por movimiento | Los tickets se guardan (`PUT /receipt`) pero no se ven en la lista |
+| 6 | Lista de movimientos | `code` de la categoría en `TransactionResource.category` | Flowt usa los códigos del catálogo | Se cruza con `GET /categories` |
+| 7 | Añadir movimiento manual «interno» | Ingreso o gasto que no cuenta en estadísticas (`es_interno`) fuera de transferencias y ajustes | Movimientos entre cuentas propias que no son traspasos entre carteras | Se guarda como ingreso o gasto normal |
+| 8 | Eliminar cartera con deuda | Pasar la deuda de la cartera borrada a otra (modo «deuda» del modal) | Hoy se puede en Firestore | Error claro; los modos «repartir automático» y «manual» sí funcionan (traspasos y archivado) |
+| 9 | Editar cartera (principal / resto) | Cambiar la cartera principal o la de «resto» en una sola operación | La API exige una sola principal activa; el frontend hace dos `PATCH` y, si falla el segundo, quedaría sin principal | Dos `PATCH` seguidos |
+| 10 | Traspaso entre carteras | Tope de objetivo en la cartera destino (el excedente va a la de «resto», como `cappedWalletCredit`) | Una cartera con tope puede pasarse del objetivo | Traspaso sin tope |
+| 11 | PIN | Restablecer el PIN volviendo a entrar con Google, y quitarlo sin conocer el PIN actual | Quien olvida el PIN no puede recuperarlo desde Flowt | «Restablecer con Google» no está disponible; quitar el PIN pide haberlo introducido en esta pestaña |
+| 12 | Ajustes, categoría → cartera (revisión automática) | Reglas categoría → cartera para gastos | La asignación automática de gastos por categoría | Error claro en esa pantalla |
+| 13 | Bandeja de correos | Cuerpo del correo en el listado (o `include=body`) | Hoy se pide el detalle de cada correo pendiente | Una petición por correo pendiente (son pocos) |
+| 14 | Lectura de tickets | Código de catálogo de la categoría sugerida | La API devuelve el id de la cuenta | Se busca por etiqueta; si no, «Otros gastos» |
+| 15 | App Android | Inicio de sesión nativo y registro de tokens push en el backend | La app usa Google nativo y FCM de Firebase | La app sigue en Firebase |
+
+Configuración (no son huecos de código):
+
+- `AETHER_GOOGLE_RETURN_URL` es una sola URL: o vuelve a la consola del backend o a Flowt.
+- En producción, el origen de Flowt tiene que estar en `SANCTUM_STATEFUL_DOMAINS` y `CORS_ALLOWED_ORIGINS`, o servirse detrás del mismo dominio que la API.
+
+## Antes de cambiar el interruptor por defecto
+
+1. Importar los datos reales de Firebase en el backend.
+2. Comparar cifras pantalla a pantalla en los dos modos sobre los mismos datos.
+3. Cerrar los huecos 1, 2, 3 y 8 como mínimo.
