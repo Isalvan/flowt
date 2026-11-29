@@ -6,7 +6,8 @@ import { signInWithGoogle } from '../native/googleSignIn';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { isApiBackend } from '../api/backend';
 import { api, ApiError } from '../api/client';
-import { getApiSession, startApiSession, startGoogleReauth, subscribeApiSession, takeGoogleReauthResult } from '../api/session';
+import { getApiSession, nativeGoogleReauth, startApiSession, startGoogleReauth, subscribeApiSession, takeGoogleReauthResult } from '../api/session';
+import { isNativeApp } from '../native/platform';
 import type { ApiSettings } from '../api/types';
 
 /**
@@ -372,8 +373,24 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const resetPinWithGoogle = useCallback(async (): Promise<boolean> => {
     // API: full-page round trip through Google; the reset finishes when the app loads again.
     if (isApiBackend) {
-      startGoogleReauth();
-      return new Promise<boolean>(() => {});
+      if (!isNativeApp()) {
+        startGoogleReauth();
+        return new Promise<boolean>(() => {});
+      }
+      // App: Android gives the ID token in place, so the reset finishes here, as with Firebase.
+      if (!(await nativeGoogleReauth())) return false;
+      try {
+        await api.delete('/api/v1/flowt/settings/pin');
+      } catch (error) {
+        console.error('Error resetting PIN:', error);
+        return false;
+      }
+      disableBiometric();
+      verifiedPin.current = null;
+      setHasPin(false);
+      setIsLocked(false);
+      setPinModalMode('create');
+      return true;
     }
     try {
       // Re-authenticate user to prove identity
@@ -391,7 +408,7 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
       console.error("Error resetting PIN:", error);
       return false;
     }
-  }, [userId, removePin]);
+  }, [userId, removePin, disableBiometric]);
 
   const verifyAndUnlock = useCallback(async (pin: string): Promise<boolean> => {
     setRecoveryError(null);

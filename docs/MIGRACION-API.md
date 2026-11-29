@@ -42,7 +42,7 @@ Equivalencias principales:
 ## Qué sigue en Firebase
 
 - Conexiones con asistentes, consentimiento MCP e historial de revisiones automáticas (otro servicio; la guía del backend lo deja así).
-- Acceso manual (ruta oculta de acceso con usuario y contraseña de Firebase) y la app Android (inicio de sesión nativo y notificaciones push).
+- Acceso manual (ruta oculta de acceso con usuario y contraseña de Firebase).
 - El modo demo es local y funciona igual en los dos modos.
 
 ## Huecos de la API
@@ -65,9 +65,12 @@ Lo que la API todavía no permite. No se ha parcheado en el frontend: la app avi
 | 12 | Ajustes, categoría → cartera (revisión automática) | Reglas categoría → cartera para gastos | La asignación automática de gastos por categoría | Error claro en esa pantalla |
 | 13 | Bandeja de correos | ~~Cuerpo del correo en el listado (o `include=body`)~~ Cerrado en aether-backend | Hoy se pide el detalle de cada correo pendiente | `?include=body` en el listado; una sola petición |
 | 14 | Lectura de tickets | ~~Código de catálogo de la categoría sugerida~~ Cerrado en aether-backend | La API devuelve el id de la cuenta | `category.code` en el escaneo; si no, por etiqueta y si no «Otros gastos» |
-| 15 | App Android | Inicio de sesión nativo y registro de tokens push en el backend | La app usa Google nativo y FCM de Firebase | La app sigue en Firebase |
+| 15 | App Android | ~~Inicio de sesión nativo y registro de tokens push en el backend~~ Cerrado en aether-backend (rama del PR #75) | | En modo API la app manda el ID token de Google a `POST /auth/google/id-token` (entrar y «Restablecer con Google» sin salir de la app) y registra su token en `PUT /account/push-devices`; el backend avisa de los movimientos leídos del banco con el mismo texto. Falta que el móvil llegue al backend (VPS) |
 
 Configuración (no son huecos de código):
+
+- App Android en modo API: compilar con `VITE_DATA_BACKEND=api` y `VITE_API_BASE_URL=<URL pública del backend>`. La app se sirve como `https://flowt-63536.web.app`, así que para el backend es otro sitio: ese origen en `SANCTUM_STATEFUL_DOMAINS` y `CORS_ALLOWED_ORIGINS`, y cookies con `SESSION_SAME_SITE=none` y `SESSION_SECURE_COOKIE=true` (o servir la API bajo el mismo dominio).
+- En el backend, `GOOGLE_ID_TOKEN_AUDIENCES` = el ID de cliente web del proyecto de Firebase de Flowt (con el que Android firma el ID token) y `FCM_CREDENTIALS` = ruta al JSON de una cuenta de servicio de ese proyecto con permiso de Firebase Cloud Messaging.
 
 - La dirección de Flowt (origen + `/`) tiene que estar en `AETHER_GOOGLE_RETURN_URLS` del backend para entrar con Google y para «Restablecer con Google».
 - En producción, el origen de Flowt tiene que estar en `SANCTUM_STATEFUL_DOMAINS` y `CORS_ALLOWED_ORIGINS`, o servirse detrás del mismo dominio que la API.

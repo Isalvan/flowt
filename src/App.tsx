@@ -164,8 +164,8 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
 
   // App only: notify this phone about new movements, and open photos shared to Flowt
   // ("Compartir" → Flowt) in the ticket reader once the session is signed in and unlocked.
-  // Push goes through Firebase Cloud Messaging: not wired to aether-backend yet (docs/MIGRACION-API.md).
-  const pushUid = isNativeApp() && isFirebaseConfigured && !isApiBackend ? user?.uid : undefined;
+  // Firestore mode saves the FCM token in push_tokens; API mode registers it with aether-backend.
+  const pushUid = isNativeApp() && isFirebaseConfigured && !forceDemo ? user?.uid : undefined;
   useEffect(() => {
     if (!pushUid) return;
     void import('./native/push').then(m => m.enablePush(pushUid)).catch(error => console.error('Push could not be enabled:', error));
@@ -259,7 +259,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
   // Google authentication actions
   const handleLogin = async () => {
     // aether-backend: Google sign-in is a full-page redirect through the server.
-    if (isApiBackend) { startGoogleLogin(); return; }
+    if (isApiBackend) { await startGoogleLogin(); return; }
     try {
       await signInWithGoogle(auth);
       showToast('Sesión iniciada correctamente', 'success');

@@ -3,6 +3,7 @@
  * One `/auth/me` request on load; providers read it with `useApiSession()`.
  */
 import { useSyncExternalStore } from 'react';
+import { isNativeApp } from '../native/platform';
 import { api, ApiError, onUnauthorized } from './client';
 import type { ApiApplication, ApiUser } from './types';
 
@@ -87,8 +88,32 @@ export const googleRedirectUrl = (
   back = returnUrl(),
 ): string => `${base}/api/v1/auth/google/redirect?intent=${intent}${back ? `&return=${encodeURIComponent(back)}` : ''}`;
 
-export function startGoogleLogin(): void {
-  window.location.assign(googleRedirectUrl('login'));
+/** Web: full-page redirect. App: Android hands over an ID token and the session starts in place. */
+export async function startGoogleLogin(): Promise<void> {
+  if (!isNativeApp()) { window.location.assign(googleRedirectUrl('login')); return; }
+  try {
+    const { nativeGoogleIdToken } = await import('../native/googleSignIn');
+    const idToken = await nativeGoogleIdToken();
+    await api.post('/api/v1/auth/google/id-token', { id_token: idToken, intent: 'login' });
+  } catch (error) {
+    const code = error instanceof ApiError ? (error.body as { code?: string } | null)?.code : undefined;
+    set({ status: 'signed-out', user: null, error: (code && GOOGLE_ERRORS[code]) || 'No se pudo iniciar sesión con Google.' });
+    return;
+  }
+  await refreshApiSession();
+}
+
+/** App only: re-enters with the linked Google account in place (no redirect). True when the server confirmed it. */
+export async function nativeGoogleReauth(): Promise<boolean> {
+  try {
+    const { nativeGoogleIdToken } = await import('../native/googleSignIn');
+    const idToken = await nativeGoogleIdToken({ selectAccount: true });
+    await api.post('/api/v1/auth/google/id-token', { id_token: idToken, intent: 'reauth' });
+    return true;
+  } catch (error) {
+    console.error('Google reauthentication failed:', error);
+    return false;
+  }
 }
 
 /** Re-enters with the linked Google account to reset a forgotten PIN (the page leaves Flowt). */
