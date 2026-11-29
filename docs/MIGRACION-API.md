@@ -27,6 +27,7 @@ Para tener datos reales hay que importar antes la exportación de Firebase en el
 | Categorías y bancos | `src/context/api/` |
 | Preferencias y PIN | `PreferencesContext.tsx` y `PrivacyContext.tsx` (rama por modo) |
 | Lectura de tickets | `src/utils/ticketApi.ts` (`POST /flowt/receipts/scan`) |
+| Revisión automática: historial, dudas, reglas categoría → cartera; ediciones del usuario por `POST /transactions/{id}/edit` | `src/api/reviews.ts` |
 
 Las pantallas no se han tocado: siguen usando sus tipos y reciben los datos de la API ya traducidos. El dinero viaja en céntimos enteros y solo se pasa a euros al mostrarlo. El cliente nunca escribe un saldo: lo calcula el servidor.
 
@@ -41,7 +42,7 @@ Equivalencias principales:
 
 ## Qué sigue en Firebase
 
-- Conexiones con asistentes, consentimiento MCP e historial de revisiones automáticas (otro servicio; la guía del backend lo deja así).
+- Conexiones con asistentes y consentimiento MCP (otro servicio; la guía del backend lo deja así). El historial de revisiones automáticas, sus dudas y las reglas categoría → cartera ya van contra el backend (`src/api/reviews.ts`).
 - Acceso manual (ruta oculta de acceso con usuario y contraseña de Firebase).
 - El modo demo es local y funciona igual en los dos modos.
 
@@ -62,7 +63,7 @@ Lo que la API todavía no permite. No se ha parcheado en el frontend: la app avi
 | 9 | Editar cartera (principal / resto) | ~~Cambiar la cartera principal o la de «resto» en una sola operación~~ Cerrado en aether-backend | La API exige una sola principal activa; el frontend hace dos `PATCH` y, si falla el segundo, quedaría sin principal | El servidor cambia la principal y la de «resto» en la misma operación; Flowt hace un solo `PATCH` |
 | 10 | Traspaso entre carteras | ~~Tope de objetivo en la cartera destino (el excedente va a la de «resto», como `cappedWalletCredit`)~~ Cerrado en aether-backend | Una cartera con tope puede pasarse del objetivo | El servidor aplica el tope y manda el excedente a la de «resto», como `cappedWalletCredit` |
 | 11 | PIN | ~~Restablecer el PIN volviendo a entrar con Google~~ Cerrado en aether-backend #75 (`intent=reauth`) | | «Restablecer con Google» sale de Flowt a Google y, al volver, quita el PIN y abre «Configura tu PIN», igual que en Firestore. Quitar el PIN desde Ajustes sigue pidiendo haberlo introducido en esta pestaña |
-| 12 | Ajustes, categoría → cartera (revisión automática) | Reglas categoría → cartera para gastos | La asignación automática de gastos por categoría | Error claro en esa pantalla |
+| 12 | Ajustes, categoría → cartera (revisión automática) | ~~Reglas categoría → cartera para gastos~~ Cerrado en aether-backend (PR #80) | La asignación automática de gastos por categoría | `PUT /reviews/category-wallets/{categoría}`; el historial y las dudas de la revisión automática también salen del backend |
 | 13 | Bandeja de correos | ~~Cuerpo del correo en el listado (o `include=body`)~~ Cerrado en aether-backend | Hoy se pide el detalle de cada correo pendiente | `?include=body` en el listado; una sola petición |
 | 14 | Lectura de tickets | ~~Código de catálogo de la categoría sugerida~~ Cerrado en aether-backend | La API devuelve el id de la cuenta | `category.code` en el escaneo; si no, por etiqueta y si no «Otros gastos» |
 | 15 | App Android | ~~Inicio de sesión nativo y registro de tokens push en el backend~~ Cerrado en aether-backend (rama del PR #75) | | En modo API la app manda el ID token de Google a `POST /auth/google/id-token` (entrar y «Restablecer con Google» sin salir de la app) y registra su token en `PUT /account/push-devices`; el backend avisa de los movimientos leídos del banco con el mismo texto. Falta que el móvil llegue al backend (VPS) |
@@ -79,4 +80,4 @@ Configuración (no son huecos de código):
 
 1. Importar los datos reales de Firebase en el backend.
 2. Comparar cifras pantalla a pantalla en los dos modos sobre los mismos datos.
-3. Cerrar el hueco 12 (reglas categoría → cartera, en camino en el backend).
+3. Fusionar el PR #80 del backend (revisión asistida y hueco 12), del que depende Flowt para editar movimientos y las reglas categoría → cartera.

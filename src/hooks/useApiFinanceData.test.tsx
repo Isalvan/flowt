@@ -42,6 +42,7 @@ beforeEach(() => {
     if (path === '/api/v1/flowt/mail/emails') return json({ data: [], meta: { current_page: 1, last_page: 1, per_page: 50, total: 0 } });
     if (path.endsWith('/void')) return json({ data: { ...expense, status: 'voided' } });
     if (path.endsWith('/dismiss')) return new Response(null, { status: 204 });
+    if (path.endsWith('/edit')) return json({ data: { transaction_id: 't1', changes: {} } });
     return json({ message: 'no mock' }, 404);
   }));
 });
@@ -96,6 +97,17 @@ describe('useApiFinanceData', () => {
       { mode: 'manual', allocations: [{ wallet_id: 'w-main', amount_minor: 12000 }] },
     ]);
     expect(closes[0].url).toBe(`/api/v1/flowt/wallets/${savings.id}/close`);
+  });
+
+  it('saves the user\'s name, category and wallet decisions so the automatic review respects them', async () => {
+    const { result } = await open();
+    const expense = result.current.movimientos[0];
+    await act(() => result.current.handleUpdateMovimientoConcepto('t1', 'Pan del día'));
+    await act(() => result.current.handleUpdateMovimientoCategoria('t1', 'alimentacion'));
+    await act(() => result.current.handleChangeMovimientoHucha(expense, 'w-save'));
+    expect(calls.filter(c => c.url === '/api/v1/flowt/transactions/t1/edit').map(c => c.body)).toEqual([
+      { name: 'Pan del día' }, { category_id: 'c-food' }, { wallet_id: 'w-save' },
+    ]);
   });
 
   it('saves dismissed duplicates and compensation proposals on the server', async () => {

@@ -347,12 +347,23 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
   // ---------------------------------------------------------------------------
   // Movements
   // ---------------------------------------------------------------------------
+  /**
+   * A user decision on an income or expense goes through POST /transactions/{id}/edit, like the review
+   * service's edit in Firestore mode: the automatic review will not overwrite it, and a new expense
+   * category moves the expense to that category's wallet. Transfer legs are plain PATCHes.
+   */
+  const userEdit = async (movId: string, edit: { name?: string; category_id?: string; wallet_id?: string }, patch: Record<string, unknown>) => {
+    const tx = transactionOf(movId);
+    if (tx && (tx.kind === 'income' || tx.kind === 'expense')) await api.post(`${F}/transactions/${tx.id}/edit`, edit);
+    else await api.patch(`${F}/transactions/${apiTransactionId(movId)}`, patch);
+  };
+
   const handleUpdateMovimientoConcepto = async (movId: string, newConcepto: string) => {
     const concept = sanitizeConcepto(newConcepto, 200);
     if (!concept) return;
     try {
       requireActive();
-      await api.patch(`${F}/transactions/${apiTransactionId(movId)}`, { concept });
+      await userEdit(movId, { name: concept }, { concept });
       showToast('Concepto actualizado', 'success');
     } catch (error) {
       showToast(errorMessage(error, 'Error al actualizar el nombre'));
@@ -387,7 +398,7 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
       requireActive();
       const categoryId = categoryIdForKey(categoria, categories);
       if (!categoryId) throw new Error('Categoría no válida');
-      await api.patch(`${F}/transactions/${apiTransactionId(movId)}`, { category_id: categoryId });
+      await userEdit(movId, { category_id: categoryId }, { category_id: categoryId });
       showToast('Categoría confirmada', 'success');
     } catch (error) {
       showToast('No se ha podido guardar la categoría', 'error');
@@ -454,6 +465,12 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
       requireActive();
       const tx = transactionOf(mov.id);
       if (!tx || (tx.kind !== 'income' && tx.kind !== 'expense')) throw new Error('Este movimiento no admite cambiar de cartera.');
+      if (tx.kind === 'expense') {
+        // The server moves the money back with the capped credit and the remainder overflow, as Firestore did.
+        await api.post(`${F}/transactions/${tx.id}/edit`, { wallet_id: newHuchaId });
+        showToast('Gasto reasignado', 'success');
+        return;
+      }
       await api.post(`${F}/transactions/${tx.id}/correct`, correctionBody(tx, { wallet_id: newHuchaId }));
       showToast('Cartera del movimiento actualizada', 'success');
     } catch (error) {
