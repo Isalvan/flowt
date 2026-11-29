@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiReviewRequest, categoryWalletsByKey, setCategoryWallet } from './reviews';
+import { apiReviewRequest, categoryWalletsByKey, setCategoryWallet, type ApiReviewConfiguration } from './reviews';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-const config = {
+const config: ApiReviewConfiguration = {
   configuration: { revision: 3, category_wallets: { 'c-food': 'w-food', 'c-dog': 'w-dog' } },
   categories: [
     { id: 'c-food', code: 'alimentacion', label: 'Alimentación', kind: 'expense' },
