@@ -75,7 +75,7 @@ describe('protocol', () => {
     expect([notified.status, notified.text]).toEqual([202, '']);
     expect((await t.rpc(FIREBASE, 'ping', {}, headers)).data.result).toEqual({});
     const tools = Object.fromEntries((await t.rpc(FIREBASE, 'tools/list', {}, headers)).data.result.tools.map((tool) => [tool.name, tool]));
-    expect(Object.keys(tools)).toHaveLength(44);
+    expect(Object.keys(tools)).toHaveLength(46);
     expect(tools.get_finance_configuration.annotations.readOnlyHint).toBe(true);
     expect(tools.apply_review.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     expect(tools.apply_review.inputSchema.additionalProperties).toBe(false);

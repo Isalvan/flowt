@@ -3,12 +3,14 @@
 Nothing here reads or writes Firestore: callers read every input inside their
 transaction and persist the returned plan as a whole.
 """
+import json
 import re
 import unicodedata
 from calendar import monthrange
 from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from hashlib import sha256
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from reviews.domain import cents, fail
@@ -388,3 +390,31 @@ def name_key(label):
 
 def custom_category_id(label, tipo):
     return "custom_" + sha256(f"{name_key(label)}:{tipo}".encode()).hexdigest()
+
+
+# --- Renta -----------------------------------------------------------------
+
+RENTA_TIPOS = [{k: t[k] for k in ("id", "label", "apartado")}
+               for t in json.loads((Path(__file__).parents[1] / "prompts" / "renta.json").read_text(encoding="utf-8"))]
+RENTA_IDS = [t["id"] for t in RENTA_TIPOS]
+
+
+def renta_mark(m):
+    """What a movement counts as for the Renta, as the web shows it: the user's mark always wins («no» included);
+    then Gemini's suggestion; until Gemini has looked at it, a plain rule catches interest and dividends."""
+    if m.get("renta") == "no":
+        return None
+    if m.get("renta") in RENTA_IDS:
+        return {"tipo": m["renta"], "origen": "usuario"}
+    if m.get("es_interno") or m.get("transfer_id"):
+        return None
+    if m.get("renta_sugerida") in RENTA_IDS:
+        return {"tipo": m["renta_sugerida"], "origen": "ia"}
+    if m.get("renta_revisada") or m.get("tipo") != "ingreso":
+        return None
+    concept = "".join(c for c in unicodedata.normalize("NFD", str(m.get("concepto") or "")) if not unicodedata.combining(c)).lower()
+    if re.search(r"\bdividendo", concept):
+        return {"tipo": "dividendos", "origen": "ia"}
+    if (m.get("categoria") or m.get("categoria_sugerida")) == "intereses" or re.search(r"\bintereses\b", concept):
+        return {"tipo": "intereses", "origen": "ia"}
+    return None

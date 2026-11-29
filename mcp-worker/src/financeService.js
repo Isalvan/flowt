@@ -212,7 +212,7 @@ export class FinanceService {
   }
 
   async list_movements(owner, { start_date = null, end_date = null, tipo = null, hucha_id = null, categoria = null,
-    text = null, include_internal = true, limit = 50, cursor = null } = {}) {
+    text = null, include_internal = true, renta = null, limit = 50, cursor = null } = {}) {
     const spec = { ...this._movementQuery(owner, start_date, end_date), limit: SCAN_LIMIT };
     if (cursor) {
       const snapshot = await this.db.get(this._ref('movimientos', cursor));
@@ -233,7 +233,8 @@ export class FinanceService {
       if (categoria && movement.categoria !== categoria) continue;
       if (!include_internal && !d.countsInStats(movement)) continue;
       if (needle && !d.nameKey(`${movement.concepto || ''} ${movement.original_concept || ''}`).includes(needle)) continue;
-      items.push(visible(snapshot.id, movement));
+      if (renta !== null && Boolean(d.rentaMark(movement)) !== renta) continue;
+      items.push({ ...visible(snapshot.id, movement), renta_cuenta: d.rentaMark(movement) });
       if (items.length === limit) break;
     }
     // A page may be short because of filters: follow next_cursor until it is null.
@@ -339,7 +340,45 @@ export class FinanceService {
     throw new FlowtError('not_found', 'Correo no disponible');
   }
 
+  /** Everything that counts for the Renta in a calendar year (Madrid time), by kind, as the web's Renta card shows it. */
+  async get_renta(owner, { year }) {
+    const start = d.madridMidnight(year, 1, 1);
+    const end = d.madridMidnight(year + 1, 1, 1);
+    const rows = await this.db.query({ ...this._movementQuery(owner, start.toISOString(), end.toISOString()), limit: SUMMARY_LIMIT });
+    const groups = new Map();
+    let porConfirmar = 0;
+    for (const { id, data } of [...rows].reverse()) {
+      const mark = d.rentaMark(data);
+      if (!mark) continue;
+      if (mark.origen === 'ia') porConfirmar += 1;
+      const tipo = d.RENTA_TIPOS.find((t) => t.id === mark.tipo);
+      if (!groups.has(mark.tipo)) groups.set(mark.tipo, { tipo: mark.tipo, label: tipo.label, apartado: tipo.apartado, ingresos: 0, gastos: 0, movimientos: [] });
+      const group = groups.get(mark.tipo);
+      const amount = d.cents(Number(data.importe) || 0);
+      if (data.tipo === 'ingreso') group.ingresos += amount; else group.gastos += amount;
+      group.movimientos.push({ id, fecha: d.localDate(data.fecha_operacion), concepto: data.concepto, tipo: data.tipo,
+        importe: d.euros(amount), banco: data.banco ?? null, origen: mark.origen });
+    }
+    const grupos = d.RENTA_IDS.filter((id) => groups.has(id)).map((id) => {
+      const group = groups.get(id);
+      return { ...group, ingresos: d.euros(group.ingresos), gastos: d.euros(group.gastos) };
+    });
+    return plain({ year, por_confirmar: porConfirmar, truncated: rows.length === SUMMARY_LIMIT, grupos });
+  }
+
   // --- Movements ----------------------------------------------------------
+
+  /** The user's Renta mark: a kind, «no» to drop the AI's suggestion, or null to hand the decision back to it. */
+  set_renta(owner, { movement_id, renta }) {
+    return this._write(owner, 'set_renta', { movement_id, renta }, null, async (tx) => {
+      const { ref, data } = await this._doc('movimientos', movement_id, owner, tx);
+      tx.update(ref, { renta: renta === null ? DELETE_FIELD : renta, updated_at: NOW });
+      const next = { ...data };
+      if (renta === null) delete next.renta; else next.renta = renta;
+      return { movement_id, renta: renta ?? null, renta_cuenta: d.rentaMark(next) };
+    });
+  }
+
 
   /** A user's own correction: same planner and field protection as an edit in the web. */
   update_movement(owner, args) {
