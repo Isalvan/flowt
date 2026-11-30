@@ -40,11 +40,14 @@ Equivalencias principales:
 - Borrar una cartera con movimientos la **archiva** (la API responde 409 al borrado y se pasa a `is_active=false`).
 - El PIN lo guarda el servidor; el navegador ya no guarda ningún hash.
 
+## Acceso manual
+
+La ruta oculta de acceso manual inicia sesión en el backend con `chati@<VITE_FIREBASE_PROJECT_ID>.firebaseapp.com` (o `VITE_MANUAL_ACCOUNT_EMAIL`) y la contraseña escrita. Esa cuenta se crea en el backend como cualquier otra (`php artisan aether:invite`) con Flowt activado; tiene sus propios datos, como en Firebase.
+
 ## Qué sigue en Firebase
 
 - Nada de datos. El historial de revisiones automáticas, sus dudas y las reglas categoría → cartera van contra el backend (`src/api/reviews.ts`).
 - Conexiones con asistentes y pantalla `/conectar`: en modo API van contra `/api/v1/account/mcp-oauth/*` y `/api/v1/account/mcp-connections` (`src/utils/connectionsApi.ts`). Necesitan el PR #87 de aether-backend; hasta que se fusione, esa pantalla falla en modo API. El backend debe tener `AETHER_MCP_FLOWT_CONSENT_URL` apuntando a `https://<flowt>/conectar`. Si hay que iniciar sesión con Google desde `/conectar`, Flowt guarda la petición y vuelve a ella después.
-- Acceso manual (ruta oculta de acceso con usuario y contraseña de Firebase).
 - El modo demo es local y funciona igual en los dos modos.
 
 ## Huecos de la API

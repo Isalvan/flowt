@@ -464,7 +464,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
   if (!user && window.location.pathname.replace(/\/$/, '') === MANUAL_LOGIN_PATH) {
     return (
       <React.Suspense fallback={<DashboardSkeleton />}>
-        <ManualLogin configured={isFirebaseConfigured} />
+        <ManualLogin configured={isFirebaseConfigured || isApiBackend} />
       </React.Suspense>
     );
   }
