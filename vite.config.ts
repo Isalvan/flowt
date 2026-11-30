@@ -3,6 +3,7 @@ import { defineConfig } from 'vitest/config'
 import { loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { backendConnectSources, withConnectSources } from './scripts/backend-csp.mjs'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -10,6 +11,8 @@ export default defineConfig(({ mode }) => {
   // the Sanctum session cookie just works. AETHER_API_URL points elsewhere if needed.
   const backend = loadEnv(mode, process.cwd(), '').AETHER_API_URL || 'http://localhost:8000'
   const proxied = { target: backend, changeOrigin: false, xfwd: true }
+  // API mode against another origin: the build lets the meta CSP (web and Android) reach it.
+  const cspSources = backendConnectSources({ ...loadEnv(mode, process.cwd(), ['VITE_', 'AETHER_CSP_']), ...process.env })
   return {
   server: {
     proxy: {
@@ -19,6 +22,10 @@ export default defineConfig(({ mode }) => {
     },
   },
   plugins: [
+    {
+      name: 'flowt-backend-csp',
+      transformIndexHtml: (html: string) => html.replace(/(http-equiv="Content-Security-Policy" content=")([^"]*)/, (_m: string, lead: string, csp: string) => lead + withConnectSources(csp, cspSources)),
+    },
     react(),
     VitePWA({
       registerType: 'autoUpdate',

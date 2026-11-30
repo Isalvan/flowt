@@ -74,6 +74,9 @@ Lo que la API todavía no permite. No se ha parcheado en el frontend: la app avi
 
 Configuración (no son huecos de código):
 
+- **CSP**: la política de seguridad solo deja hablar con Firebase y los Workers. Para publicar en modo API con el backend en otro origen, define en GitHub (Repository Variables) `VITE_API_BASE_URL` y, con tiempo real, `VITE_REVERB_HOST`/`VITE_REVERB_PORT`/`VITE_REVERB_SCHEME`; `AETHER_CSP_CONNECT_SRC` añade otros orígenes. El build añade esos orígenes al `connect-src` del `index.html` (web y Android) y el despliegue de Hosting los añade a la cabecera de `firebase.json` (`scripts/backend-csp.mjs`). Sin ellas la CSP no cambia.
+- **Avisos de suscripción descartados**: siguen guardándose en el navegador, como en Firestore. La primera vez que se entra en modo API se copian los de la cuenta de Firebase de ese navegador y los ids se traducen con `POST /api/v1/flowt/imported-ids` (mapa de la importación).
+
 - App Android en modo API: compilar con `VITE_DATA_BACKEND=api` y `VITE_API_BASE_URL=<URL pública del backend>`. La app se sirve como `https://flowt-63536.web.app`, así que para el backend es otro sitio: ese origen en `SANCTUM_STATEFUL_DOMAINS` y `CORS_ALLOWED_ORIGINS`, y cookies con `SESSION_SAME_SITE=none` y `SESSION_SECURE_COOKIE=true` (o servir la API bajo el mismo dominio).
 - En el backend, `GOOGLE_ID_TOKEN_AUDIENCES` = el ID de cliente web del proyecto de Firebase de Flowt (con el que Android firma el ID token) y `FCM_CREDENTIALS` = ruta al JSON de una cuenta de servicio de ese proyecto con permiso de Firebase Cloud Messaging.
 

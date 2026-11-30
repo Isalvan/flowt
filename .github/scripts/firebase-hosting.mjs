@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { backendConnectSources, firebaseJsonWithBackend } from '../../scripts/backend-csp.mjs';
 
 const webVariables = [
   'VITE_FIREBASE_API_KEY', 'VITE_FIREBASE_AUTH_DOMAIN', 'VITE_FIREBASE_PROJECT_ID',
@@ -46,6 +47,9 @@ export function deployHosting({ env, projectId, channel, run = runFirebase }) {
   const account = validateServiceAccount(env, projectId);
   if (channel !== 'live' && !/^pr-[1-9]\d*$/.test(channel)) throw new Error('Canal de Hosting no válido.');
   if (!existsSync('dist/index.html')) throw new Error('Falta dist/index.html; compila antes de desplegar.');
+  // API mode on another origin: the CSP header sent by Hosting must let the browser reach the backend.
+  const sources = backendConnectSources(env);
+  if (sources.length) writeFileSync('firebase.json', firebaseJsonWithBackend(readFileSync('firebase.json', 'utf8'), sources));
   const dir = mkdtempSync(join(tmpdir(), 'flowt-hosting-'));
   const credentials = join(dir, 'credentials.json');
   try {
