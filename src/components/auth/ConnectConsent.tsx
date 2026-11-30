@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FlowtLogo } from '../common/FlowtLogo';
 import {
-  ConnectionError, WRITE_SCOPE, connectionsApiUrl, decideConnection, previewConnection, safeReturnAddress,
+  ConnectionError, WRITE_SCOPE, connectionsAvailable, decideConnection, previewConnection, safeReturnAddress,
   type ConnectionRequest,
 } from '../../utils/connectionsApi';
 
@@ -17,7 +17,7 @@ const leave = (url: string) => window.location.assign(url);
 
 export function ConnectConsent({ email, onLogout, navigate = leave }: { email?: string | null; onLogout?: () => void; navigate?: (url: string) => void }) {
   const params = useMemo(() => Object.fromEntries(new URLSearchParams(window.location.search)), []);
-  const available = !!connectionsApiUrl();
+  const available = connectionsAvailable();
   const [view, setView] = useState<View>({ step: 'loading' });
   // Read-only unless the user opts in: emails and concepts reaching the assistant are untrusted text.
   const [write, setWrite] = useState(false);

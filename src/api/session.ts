@@ -90,7 +90,7 @@ export const googleRedirectUrl = (
 
 /** Web: full-page redirect. App: Android hands over an ID token and the session starts in place. */
 export async function startGoogleLogin(): Promise<void> {
-  if (!isNativeApp()) { window.location.assign(googleRedirectUrl('login')); return; }
+  if (!isNativeApp()) { rememberLoginPath(); window.location.assign(googleRedirectUrl('login')); return; }
   try {
     const { nativeGoogleIdToken } = await import('../native/googleSignIn');
     const idToken = await nativeGoogleIdToken();
@@ -113,6 +113,31 @@ export async function nativeGoogleReauth(): Promise<boolean> {
   } catch (error) {
     console.error('Google reauthentication failed:', error);
     return false;
+  }
+}
+
+/**
+ * The backend only returns to the app's root, so a login started elsewhere (an assistant's
+ * `/conectar?…` request) keeps its path and query here and gets it back after the redirect.
+ */
+const LOGIN_PATH_KEY = 'flowt:google-login-path';
+
+function rememberLoginPath(): void {
+  const path = `${window.location.pathname}${window.location.search}`;
+  try {
+    if (path !== '/') sessionStorage.setItem(LOGIN_PATH_KEY, path);
+    else sessionStorage.removeItem(LOGIN_PATH_KEY);
+  } catch { /* the user lands on the root */ }
+}
+
+function takeLoginPath(): string | null {
+  try {
+    const path = sessionStorage.getItem(LOGIN_PATH_KEY);
+    sessionStorage.removeItem(LOGIN_PATH_KEY);
+    // Same-origin paths only: never a scheme or a protocol-relative address.
+    return path && path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/\\') ? path : null;
+  } catch {
+    return null;
   }
 }
 
@@ -157,6 +182,8 @@ export function consumeGoogleReturn(location: Location = window.location, histor
   try { wasReauth = sessionStorage.getItem(REAUTH_KEY) === '1'; sessionStorage.removeItem(REAUTH_KEY); } catch { /* ignore */ }
   if (result === 'ok' && action === 'reauthenticated') { reauthResult = { ok: true }; return null; }
   if (wasReauth || code === 'reauth_mismatch') { reauthResult = { ok: false, message: GOOGLE_ERRORS.reauth_mismatch }; return null; }
+  const pending = takeLoginPath();
+  if (result === 'ok' && pending) history.replaceState(null, '', pending);
   return result === 'ok' ? null : GOOGLE_ERRORS[code] ?? 'No se pudo iniciar sesión con Google.';
 }
 

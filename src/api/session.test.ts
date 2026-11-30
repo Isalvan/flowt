@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { consumeGoogleReturn, googleRedirectUrl, resetApiSessionForTests, startGoogleReauth, takeGoogleReauthResult } from './session';
+import { consumeGoogleReturn, googleRedirectUrl, resetApiSessionForTests, startGoogleLogin, startGoogleReauth, takeGoogleReauthResult } from './session';
 
 const fakeLocation = (search: string) => ({ search, pathname: '/', hash: '' }) as Location;
 const fakeHistory = () => {
@@ -52,5 +52,28 @@ describe('consumeGoogleReturn', () => {
     } finally {
       Object.defineProperty(window, 'location', { configurable: true, value: { ...window.location, assign } });
     }
+  });
+
+  it('brings an assistant connection request back after signing in with Google', async () => {
+    const original = window.location;
+    let target = '';
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...original, origin: 'http://localhost:5173', pathname: '/conectar', search: '?client_id=x&state=s', assign: (url: string) => { target = url; } } });
+    try {
+      await startGoogleLogin();
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: original });
+    }
+    expect(target).toContain('return=http%3A%2F%2Flocalhost%3A5173%2F');
+    const { history, calls } = fakeHistory();
+    expect(consumeGoogleReturn(fakeLocation('?google=ok'), history)).toBeNull();
+    expect(calls).toEqual(['/', '/conectar?client_id=x&state=s']);
+    expect(sessionStorage.getItem('flowt:google-login-path')).toBeNull();
+  });
+
+  it('never restores anything but a same-origin path', () => {
+    sessionStorage.setItem('flowt:google-login-path', '//evil.example/x');
+    const { history, calls } = fakeHistory();
+    consumeGoogleReturn(fakeLocation('?google=ok'), history);
+    expect(calls).toEqual(['/']);
   });
 });

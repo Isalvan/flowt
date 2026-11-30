@@ -482,7 +482,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
   }
 
   // An assistant sent the user here to approve its access; no financial data is shown.
-  if (isFirebaseConfigured && user && window.location.pathname.replace(/\/$/, '') === CONNECT_PATH) {
+  if ((isFirebaseConfigured || isApiBackend) && user && window.location.pathname.replace(/\/$/, '') === CONNECT_PATH) {
     return <ConnectConsent email={user.email} onLogout={handleLogout} />;
   }
 

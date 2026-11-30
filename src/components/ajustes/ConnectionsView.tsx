@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { usePrivacy } from '../../context/PrivacyContext';
-import { WRITE_SCOPE, connectionsApiUrl, listConnections, revokeConnection, type Connection } from '../../utils/connectionsApi';
+import { WRITE_SCOPE, connectionsAvailable, listConnections, revokeConnection, type Connection } from '../../utils/connectionsApi';
 
 const formatDate = (value?: string) => !value || Number.isNaN(Date.parse(value))
   ? 'fecha no disponible'
@@ -12,7 +12,7 @@ const empty = (owner = ''): State => ({ owner, items: [], address: '', loading: 
 /** Assistants the user has let into Flowt, and the address to connect a new one. */
 export function ConnectionsView({ userId, demo = false }: { userId?: string; demo?: boolean }) {
   const { isLocked, openUnlockModal } = usePrivacy();
-  const enabled = !!userId && !isLocked && !demo && !!connectionsApiUrl();
+  const enabled = !!userId && !isLocked && !demo && connectionsAvailable();
   const [state, setState] = useState<State>(empty);
   const [attempt, setAttempt] = useState(0);
 
@@ -50,7 +50,7 @@ export function ConnectionsView({ userId, demo = false }: { userId?: string; dem
     <h3 className="dashboard-heading">Conexiones</h3>
     {isLocked ? <div className="py-6 text-center"><p className="text-sm text-ink-soft mb-3">Desbloquea Flowt para ver tus conexiones.</p><button onClick={() => openUnlockModal()} className="dashboard-primary-button">Desbloquear</button></div>
       : demo ? <p className="mt-4 text-sm text-ink-soft">Podrás conectar asistentes como Claude o ChatGPT desde tu cuenta. La demo no admite conexiones.</p>
-      : !connectionsApiUrl() ? <p className="mt-4 text-sm text-ink-soft">Las conexiones con otras aplicaciones todavía no están disponibles.</p>
+      : !connectionsAvailable() ? <p className="mt-4 text-sm text-ink-soft">Las conexiones con otras aplicaciones todavía no están disponibles.</p>
       : !userId ? <p className="mt-4 text-sm text-ink-soft">Inicia sesión para ver tus conexiones.</p>
       : <>
         <p className="dashboard-subtitle mt-2 mb-5">Un asistente como Claude o ChatGPT puede consultar y gestionar tus finanzas por ti. Añade esta dirección como conector en el asistente: te traerá aquí para que le des permiso, sin copiar ninguna clave.</p>

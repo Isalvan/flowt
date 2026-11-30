@@ -42,7 +42,8 @@ Equivalencias principales:
 
 ## Qué sigue en Firebase
 
-- Conexiones con asistentes y consentimiento MCP (otro servicio; la guía del backend lo deja así). El historial de revisiones automáticas, sus dudas y las reglas categoría → cartera ya van contra el backend (`src/api/reviews.ts`).
+- Nada de datos. El historial de revisiones automáticas, sus dudas y las reglas categoría → cartera van contra el backend (`src/api/reviews.ts`).
+- Conexiones con asistentes y pantalla `/conectar`: en modo API van contra `/api/v1/account/mcp-oauth/*` y `/api/v1/account/mcp-connections` (`src/utils/connectionsApi.ts`). Necesitan el PR #87 de aether-backend; hasta que se fusione, esa pantalla falla en modo API. El backend debe tener `AETHER_MCP_FLOWT_CONSENT_URL` apuntando a `https://<flowt>/conectar`. Si hay que iniciar sesión con Google desde `/conectar`, Flowt guarda la petición y vuelve a ella después.
 - Acceso manual (ruta oculta de acceso con usuario y contraseña de Firebase).
 - El modo demo es local y funciona igual en los dos modos.
 
