@@ -47,7 +47,7 @@ La ruta oculta de acceso manual inicia sesión en el backend con `chati@<VITE_FI
 ## Qué sigue en Firebase
 
 - Nada de datos. El historial de revisiones automáticas, sus dudas y las reglas categoría → cartera van contra el backend (`src/api/reviews.ts`).
-- Conexiones con asistentes y pantalla `/conectar`: en modo API van contra `/api/v1/account/mcp-oauth/*` y `/api/v1/account/mcp-connections` (`src/utils/connectionsApi.ts`). Necesitan el PR #87 de aether-backend; hasta que se fusione, esa pantalla falla en modo API. El backend debe tener `AETHER_MCP_FLOWT_CONSENT_URL` apuntando a `https://<flowt>/conectar`. Si hay que iniciar sesión con Google desde `/conectar`, Flowt guarda la petición y vuelve a ella después.
+- Conexiones con asistentes y pantalla `/conectar`: en modo API van contra `/api/v1/account/mcp-oauth/*` y `/api/v1/account/mcp-connections` (`src/utils/connectionsApi.ts`). Usan el OAuth del backend (PR #87, fusionado). El backend debe tener `AETHER_MCP_FLOWT_CONSENT_URL` apuntando a `https://<flowt>/conectar`. Si hay que iniciar sesión con Google desde `/conectar`, Flowt guarda la petición y vuelve a ella después.
 - El modo demo es local y funciona igual en los dos modos.
 
 ## Huecos de la API
