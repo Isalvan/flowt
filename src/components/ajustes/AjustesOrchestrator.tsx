@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Layers, Download, Archive, RefreshCw, Tags, Plug, Landmark, ChevronLeft, ChevronRight, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { Layers, Download, Archive, RefreshCw, Tags, Plug, Landmark, Mail, ChevronLeft, ChevronRight, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { PHONE_QUERY, useMediaQuery } from '../../hooks/useMediaQuery';
 import { BancosView } from './BancosView';
 import { CategoryHuchasView } from './CategoryHuchasView';
 import { ReviewHistoryView } from './ReviewHistoryView';
 import { ConnectionsView } from './ConnectionsView';
+import { CorreosBancoView } from './CorreosBancoView';
+import { gmailReturnResult, mailSettingsAvailable } from '../../utils/mailSettings';
 import { SuscripcionesView } from '../suscripciones/SuscripcionesView';
 import { ExportView } from '../export/ExportView';
 import { usePrivacy } from '../../context/PrivacyContext';
@@ -40,7 +42,7 @@ interface AjustesOrchestratorProps {
   onOpenPreferences?: () => void;
 }
 
-type SubTab = 'suscripciones' | 'bancos' | 'exportar' | 'carteras_inactivas' | 'categorias' | 'revisiones' | 'conexiones';
+type SubTab = 'suscripciones' | 'bancos' | 'exportar' | 'carteras_inactivas' | 'categorias' | 'revisiones' | 'conexiones' | 'correos';
 
 interface SettingsRow {
   id: SubTab | 'preferencias';
@@ -77,7 +79,8 @@ export const AjustesOrchestrator: React.FC<AjustesOrchestratorProps> = ({
   // On a phone Ajustes opens on a list of sections, each one a screen of its own;
   // from a tablet up the sections stay as a row of tabs.
   const isPhone = useMediaQuery(PHONE_QUERY);
-  const [chosen, setChosen] = useState<SubTab | null>(null);
+  // Coming back from Google's consent screen lands on the bank-email settings.
+  const [chosen, setChosen] = useState<SubTab | null>(() => gmailReturnResult() ? 'correos' : null);
   const subTab: SubTab | null = chosen ?? (isPhone ? null : 'suscripciones');
   const setSubTab = (tab: SubTab) => setChosen(tab);
   const { formatCurrency } = usePrivacy();
@@ -98,6 +101,7 @@ export const AjustesOrchestrator: React.FC<AjustesOrchestratorProps> = ({
         subtitle: inactiveWallets ? `${inactiveWallets} ${inactiveWallets === 1 ? 'oculta' : 'ocultas'}` : 'Ninguna oculta' },
     ] },
     { title: 'Automático', rows: [
+      ...(mailSettingsAvailable() ? [{ id: 'correos' as const, title: 'Correos del banco', icon: Mail, subtitle: 'Gmail y clave de Gemini' }] : []),
       { id: 'revisiones', title: 'Revisiones automáticas', icon: RefreshCw, subtitle: 'Qué cambió Flowt y cómo deshacerlo' },
       ...(onOpenPreferences ? [{ id: 'preferencias' as const, title: 'Preferencias', icon: SlidersHorizontal, subtitle: 'Periodo, cifra destacada y desbloqueo' }] : []),
     ] },
@@ -189,6 +193,7 @@ export const AjustesOrchestrator: React.FC<AjustesOrchestratorProps> = ({
             Carteras inactivas
           </button>
 
+          {mailSettingsAvailable() && <button type="button" onClick={() => setSubTab('correos')} aria-pressed={subTab === 'correos'} className="segmented-item"><Mail size={16} />Correos del banco</button>}
           <button onClick={() => setSubTab('conexiones')} aria-pressed={subTab === 'conexiones'} className="segmented-item"><Plug size={16} />Conexiones</button>
 
         </div>
@@ -202,6 +207,8 @@ export const AjustesOrchestrator: React.FC<AjustesOrchestratorProps> = ({
           <BancosView chartMovements={chartMovements} countMovimientosWithoutBank={countMovimientosWithoutBank} assignMovimientosWithoutBank={assignMovimientosWithoutBank} />
         ) : subTab === 'categorias' ? (
           <CategoryHuchasView userId={userId} huchas={huchas} demo={demo} />
+        ) : subTab === 'correos' ? (
+          <CorreosBancoView userId={userId} demo={demo} />
         ) : subTab === 'conexiones' ? (
           <ConnectionsView userId={userId} demo={demo} />
         ) : subTab === 'suscripciones' ? (

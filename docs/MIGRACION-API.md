@@ -27,6 +27,7 @@ Para tener datos reales hay que importar antes la exportación de Firebase en el
 | Categorías y bancos | `src/context/api/` |
 | Preferencias y PIN | `PreferencesContext.tsx` y `PrivacyContext.tsx` (rama por modo) |
 | Lectura de tickets | `src/utils/ticketApi.ts` (`POST /flowt/receipts/scan`) |
+| Correos del banco (Ajustes): clave de Gemini propia (se envía una vez, el backend la guarda cifrada y solo devuelve `has_gemini_api_key`), remitentes, umbral, retención, activar; Gmail por OAuth de solo lectura con la pantalla de Google. Para volver a Flowt tras el permiso, `FLOWT_GMAIL_RETURN_URL=http://localhost:5173/?backend=api` en el backend | `src/components/ajustes/CorreosBancoView.tsx`, `src/utils/mailSettings.ts` |
 | Revisión automática: historial, dudas, reglas categoría → cartera; ediciones del usuario por `POST /transactions/{id}/edit` | `src/api/reviews.ts` |
 
 Las pantallas no se han tocado: siguen usando sus tipos y reciben los datos de la API ya traducidos. El dinero viaja en céntimos enteros y solo se pasa a euros al mostrarlo. El cliente nunca escribe un saldo: lo calcula el servidor.

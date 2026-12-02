@@ -44,6 +44,7 @@ import { BanksProvider } from './context/BanksContext';
 import { ApiBanksProvider } from './context/api/ApiBanksProvider';
 import { ApiCategoriesProvider } from './context/api/ApiCategoriesProvider';
 import { isApiBackend } from './api/backend';
+import { gmailReturnResult } from './utils/mailSettings';
 import { loginWithPassword, logoutApi, startGoogleLogin, useApiSession } from './api/session';
 // The app always starts locked, so the PIN modal is on the critical path: keep it in the entry chunk.
 import { PinModal } from './components/common/PinModal';
@@ -183,14 +184,15 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
   }, []);
 
   // Tab switching state
-  const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
+  // Back from Google's Gmail consent (?gmail=…): open Ajustes, where that setting lives.
+  const [activeTab, setActiveTab] = useState<AppTab>(() => gmailReturnResult() ? 'ajustes' : 'dashboard');
   const [prevMobileIndex, setPrevMobileIndex] = useState(0);
   const [isSliding, setIsSliding] = useState(false);
   // Tabs already rendered. They stay mounted inside <Activity> once shown, so
   // coming back is instant, and the ones beside the current tab in the bottom
   // bar are pre-rendered hidden (at low priority, effects paused), so their
   // code and first render are ready before you swipe or tap to them.
-  const [mountedTabs, setMountedTabs] = useState<ReadonlySet<AppTab>>(() => new Set(['dashboard']));
+  const [mountedTabs, setMountedTabs] = useState<ReadonlySet<AppTab>>(() => new Set([gmailReturnResult() ? 'ajustes' : 'dashboard']));
   const tabIndex = NAV_TABS.findIndex(t => t.id === activeTab);
   const wantedTabs = [activeTab, NAV_TABS[tabIndex - 1]?.id, NAV_TABS[tabIndex + 1]?.id].filter((t): t is AppTab => Boolean(t));
   if (wantedTabs.some(t => !mountedTabs.has(t))) setMountedTabs(new Set([...mountedTabs, ...wantedTabs]));

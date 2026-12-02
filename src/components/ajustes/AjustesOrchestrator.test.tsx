@@ -9,6 +9,7 @@ vi.mock('./BancosView', () => ({ BancosView: () => <p>Bancos de prueba</p> }));
 vi.mock('./CategoryHuchasView', () => ({ CategoryHuchasView: () => null }));
 vi.mock('./ReviewHistoryView', () => ({ ReviewHistoryView: () => null }));
 vi.mock('./ConnectionsView', () => ({ ConnectionsView: () => null }));
+vi.mock('./CorreosBancoView', () => ({ CorreosBancoView: () => null }));
 vi.mock('../export/ExportView', () => ({ ExportView: () => null }));
 
 const props = () => ({
