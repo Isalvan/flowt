@@ -32,7 +32,12 @@ function isInstalledApp(): boolean {
   return iosStandalone || window.matchMedia?.('(display-mode: standalone)').matches === true;
 }
 
-/** The installed app and anyone who has signed in before go straight to Flowt. */
+// aether-backend sends Google sign-ins back to "/?google=…" before the signed-in hint exists.
+function isGoogleReturn(): boolean {
+  return new URLSearchParams(window.location.search).has('google');
+}
+
+/** The installed app, anyone who has signed in before and a Google return go straight to Flowt. */
 export function shouldOpenLanding(): boolean {
-  return window.location.pathname === '/' && !hasSignedInHint() && !isInstalledApp();
+  return window.location.pathname === '/' && !hasSignedInHint() && !isInstalledApp() && !isGoogleReturn();
 }

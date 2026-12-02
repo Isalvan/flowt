@@ -14,6 +14,7 @@ export const PinModal: React.FC = () => {
     hasPin,
     setPinModalMode,
     resetPinWithGoogle,
+    recoveryError,
   } = usePrivacy();
 
   const [pin, setPinState] = useState<string>('');
@@ -235,10 +236,10 @@ export const PinModal: React.FC = () => {
           
           {/* Error Message */}
           <div className="h-4 mt-3">
-            {errorMessage && (
+            {(errorMessage || recoveryError) && (
               <span className="flex items-center justify-center gap-1.5 text-[11px] font-bold text-rose-500 dark:text-rose-400">
                 <AlertTriangle size={14} className="shrink-0" />
-                {errorMessage}
+                {errorMessage || recoveryError}
               </span>
             )}
           </div>

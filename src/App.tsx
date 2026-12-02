@@ -41,6 +41,10 @@ import { PrivacyProvider, usePrivacy } from './context/PrivacyContext';
 import { PreferencesProvider } from './context/PreferencesContext';
 import { CategoriesProvider } from './context/CategoriesContext';
 import { BanksProvider } from './context/BanksContext';
+import { ApiBanksProvider } from './context/api/ApiBanksProvider';
+import { ApiCategoriesProvider } from './context/api/ApiCategoriesProvider';
+import { isApiBackend } from './api/backend';
+import { loginWithPassword, logoutApi, startGoogleLogin, useApiSession } from './api/session';
 // The app always starts locked, so the PIN modal is on the critical path: keep it in the entry chunk.
 import { PinModal } from './components/common/PinModal';
 import { DeferredOverlay } from './components/common/DeferredOverlay';
@@ -85,6 +89,7 @@ const headerIconButton =
 const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<React.SetStateAction<boolean>> }> = ({ forceDemo, setForceDemo }) => {
   const { theme, toggleTheme } = useTheme();
   const { isLocked, lock, openUnlockModal, hasPin, openCreateModal } = usePrivacy();
+  const apiSession = useApiSession();
 
   // Demo mode can be forced from the login screen even when Firebase is configured
   
@@ -159,7 +164,8 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
 
   // App only: notify this phone about new movements, and open photos shared to Flowt
   // ("Compartir" → Flowt) in the ticket reader once the session is signed in and unlocked.
-  const pushUid = isNativeApp() && isFirebaseConfigured ? user?.uid : undefined;
+  // Firestore mode saves the FCM token in push_tokens; API mode registers it with aether-backend.
+  const pushUid = isNativeApp() && isFirebaseConfigured && !forceDemo ? user?.uid : undefined;
   useEffect(() => {
     if (!pushUid) return;
     void import('./native/push').then(m => m.enablePush(pushUid)).catch(error => console.error('Push could not be enabled:', error));
@@ -252,6 +258,8 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
 
   // Google authentication actions
   const handleLogin = async () => {
+    // aether-backend: Google sign-in is a full-page redirect through the server.
+    if (isApiBackend) { await startGoogleLogin(); return; }
     try {
       await signInWithGoogle(auth);
       showToast('Sesión iniciada correctamente', 'success');
@@ -273,6 +281,11 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
     try {
       // Drop this phone's push token while the session can still delete it.
       if (isNativeApp()) await import('./native/push').then(m => m.disablePush()).catch(() => undefined);
+      if (isApiBackend) {
+        await logoutApi();
+        showToast('Sesión cerrada', 'success');
+        return;
+      }
       await signOut(auth);
       await signOutOfGoogle();
       showToast('Sesión cerrada', 'success');
@@ -451,18 +464,25 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
   if (!user && window.location.pathname.replace(/\/$/, '') === MANUAL_LOGIN_PATH) {
     return (
       <React.Suspense fallback={<DashboardSkeleton />}>
-        <ManualLogin configured={isFirebaseConfigured} />
+        <ManualLogin configured={isFirebaseConfigured || isApiBackend} />
       </React.Suspense>
     );
   }
 
   // Rendering signed out view when firebase is active
   if (isFirebaseConfigured && !user) {
-    return <LoginScreen onLogin={handleLogin} onDemo={() => setForceDemo(true)} accessDenied={accessDenied} />;
+    return (
+      <LoginScreen
+        onLogin={handleLogin}
+        onDemo={() => setForceDemo(true)}
+        accessDenied={accessDenied}
+        {...(isApiBackend ? { onPasswordLogin: loginWithPassword, error: apiSession.error } : {})}
+      />
+    );
   }
 
   // An assistant sent the user here to approve its access; no financial data is shown.
-  if (isFirebaseConfigured && user && window.location.pathname.replace(/\/$/, '') === CONNECT_PATH) {
+  if ((isFirebaseConfigured || isApiBackend) && user && window.location.pathname.replace(/\/$/, '') === CONNECT_PATH) {
     return <ConnectConsent email={user.email} onLogout={handleLogout} />;
   }
 
@@ -980,16 +1000,27 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
   );
 };
 
+/** aether-backend for real data in API mode; the demo keeps its local providers. */
+const DataProviders: React.FC<{ forceDemo: boolean; children: React.ReactNode }> = ({ forceDemo, children }) => (
+  isApiBackend && !forceDemo ? (
+    <ApiCategoriesProvider>
+      <ApiBanksProvider>{children}</ApiBanksProvider>
+    </ApiCategoriesProvider>
+  ) : (
+    <CategoriesProvider forceDemo={forceDemo}>
+      <BanksProvider forceDemo={forceDemo}>{children}</BanksProvider>
+    </CategoriesProvider>
+  )
+);
+
 const App: React.FC = () => {
   const [forceDemo, setForceDemo] = useState(false);
   return (
     <PrivacyProvider>
       <PreferencesProvider forceDemo={forceDemo}>
-        <CategoriesProvider forceDemo={forceDemo}>
-          <BanksProvider forceDemo={forceDemo}>
+        <DataProviders forceDemo={forceDemo}>
           <AppContent forceDemo={forceDemo} setForceDemo={setForceDemo} />
-          </BanksProvider>
-        </CategoriesProvider>
+        </DataProviders>
       </PreferencesProvider>
     </PrivacyProvider>
   );
