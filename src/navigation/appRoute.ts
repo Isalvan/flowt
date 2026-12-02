@@ -123,35 +123,40 @@ export function ensureRouteHistory(): AppRoute | null {
 }
 
 let pendingReplace: { path: string; depth: number } | null = null;
+let pendingTimer: ReturnType<typeof setTimeout> | undefined;
+// A screen asked for while unwinding (two quick taps): applied once the unwind lands.
+let queued: { route: AppRoute; stacked: boolean } | null = null;
 const listeners = new Set<(route: AppRoute) => void>();
-let listening = false;
+
+function finishUnwind(): void {
+  // We stepped back on purpose to unwind; now land on the screen that was asked for.
+  const { path, depth } = pendingReplace!;
+  pendingReplace = null;
+  clearTimeout(pendingTimer);
+  if (window.location.pathname !== path || stateDepth() !== depth) write(path, depth, 'replace');
+  if (queued) {
+    const { route, stacked } = queued;
+    queued = null;
+    navigateTo(route, { stacked });
+  }
+}
 
 function onPopState(): void {
   if (pendingReplace) {
-    // We stepped back on purpose to unwind; now land on the screen that was asked for.
-    const { path, depth } = pendingReplace;
-    pendingReplace = null;
-    if (window.location.pathname !== path || stateDepth() !== depth) write(path, depth, 'replace');
+    finishUnwind();
     return;
   }
   const route = currentRoute();
   if (route) listeners.forEach(listener => listener(route));
 }
 
+// Always listening, so an unwind finishes even if the screen that asked for it is gone.
+if (typeof window !== 'undefined') window.addEventListener('popstate', onPopState);
+
 /** Calls `listener` when back/forward moves to another app screen. Returns the unsubscribe. */
 export function onRouteChange(listener: (route: AppRoute) => void): () => void {
   listeners.add(listener);
-  if (!listening) {
-    window.addEventListener('popstate', onPopState);
-    listening = true;
-  }
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0 && listening) {
-      window.removeEventListener('popstate', onPopState);
-      listening = false;
-    }
-  };
+  return () => { listeners.delete(listener); };
 }
 
 /**
@@ -159,6 +164,10 @@ export function onRouteChange(listener: (route: AppRoute) => void): () => void {
  * section a step of its own (the phone's list → section); otherwise it replaces the tab's step.
  */
 export function navigateTo(route: AppRoute, { stacked = false }: { stacked?: boolean } = {}): void {
+  if (pendingReplace) {
+    queued = { route, stacked };
+    return;
+  }
   const path = routePath(route);
   const target = depthOf(route, stacked);
   const depth = stateDepth() ?? 0;
@@ -168,6 +177,8 @@ export function navigateTo(route: AppRoute, { stacked = false }: { stacked?: boo
   }
   if (target < depth) {
     pendingReplace = { path, depth: target };
+    // If the browser never steps back, the address is still corrected.
+    pendingTimer = setTimeout(() => { if (pendingReplace) finishUnwind(); }, 1000);
     window.history.go(target - depth);
   } else if (target === depth) {
     write(path, target, 'replace');
@@ -180,4 +191,6 @@ export function navigateTo(route: AppRoute, { stacked = false }: { stacked?: boo
 /** Test hook: forget a pending unwind. */
 export function resetRouteForTests(): void {
   pendingReplace = null;
+  queued = null;
+  clearTimeout(pendingTimer);
 }

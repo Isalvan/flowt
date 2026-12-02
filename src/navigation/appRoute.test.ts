@@ -59,6 +59,17 @@ describe('app routes', () => {
     expect(seen).toEqual([]);
   });
 
+  it('a tap while unwinding to Inicio is applied once it lands', async () => {
+    ensureRouteHistory();
+    navigateTo({ tab: 'calendario', section: null });
+    const unwind = popped();
+    navigateTo({ tab: 'dashboard', section: null });
+    navigateTo({ tab: 'nomina', section: null });
+    await unwind;
+    expect(window.location.pathname).toBe('/nomina');
+    expect(depth()).toBe(1);
+  });
+
   it('a phone section is a step above the Ajustes list', async () => {
     ensureRouteHistory();
     navigateTo({ tab: 'ajustes', section: null });
