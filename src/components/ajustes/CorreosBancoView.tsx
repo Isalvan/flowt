@@ -47,6 +47,7 @@ export function CorreosBancoView({ userId, demo = false }: { userId?: string; de
   const [threshold, setThreshold] = useState(90);
   const [retention, setRetention] = useState(90);
   const [active, setActive] = useState(false);
+  const [model, setModel] = useState('');
 
   useEffect(() => { if (returned) clearGmailReturn(); }, [returned]);
 
@@ -63,6 +64,7 @@ export function CorreosBancoView({ userId, demo = false }: { userId?: string; de
         setThreshold(response.data.confidence_threshold);
         setRetention(response.data.retention_days);
         setActive(response.data.enabled);
+        setModel(response.data.model);
         setLoading(false);
       })
       .catch(cause => { if (alive) { setError(message(cause, 'No se pudieron cargar los ajustes de correo.')); setLoading(false); } });
@@ -72,7 +74,7 @@ export function CorreosBancoView({ userId, demo = false }: { userId?: string; de
   const save = async () => {
     setBusy('save'); setError(''); setNotice('');
     const senders = parseSenders(sendersText);
-    const body: Record<string, unknown> = { senders, confidence_threshold: threshold, retention_days: retention, enabled: active };
+    const body: Record<string, unknown> = { senders, confidence_threshold: threshold, retention_days: retention, enabled: active, model: model.trim() };
     if (apiKey.trim()) body.gemini_api_key = apiKey.trim();
     try {
       const response = await api.put<{ data: MailSettings }>(SETTINGS_PATH, body);
@@ -200,6 +202,12 @@ export function CorreosBancoView({ userId, demo = false }: { userId?: string; de
             <p className="mt-1 text-xs text-ink-soft">Después se borra el cuerpo y se queda solo el movimiento.</p>
             <input id="mail-retention" type="number" min={1} max={3650} value={retention} onChange={event => setRetention(Number(event.target.value))} className="field mt-2 w-full" />
           </div>
+        </div>
+
+        <div>
+          <label htmlFor="mail-model" className="dashboard-label">Modelo de Gemini</label>
+          <p className="mt-1 text-xs text-ink-soft">Déjalo como está salvo que quieras otro modelo de Gemini.</p>
+          <input id="mail-model" spellCheck={false} value={model} onChange={event => setModel(event.target.value)} className="field mt-2 w-full font-mono text-sm" />
         </div>
 
         <label className="flex items-center gap-3 text-sm font-semibold text-ink">
