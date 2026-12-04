@@ -105,9 +105,6 @@
     "@typescript-eslint/no-explicit-any": {
       "count": 2
     },
-    "react-hooks/immutability": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     },
