@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DashboardView } from './DashboardView';
 
 const privacy = vi.hoisted(() => ({
+  pinReady: true,
   isLocked: true, biometricEnabled: false, openUnlockModal: vi.fn(), formatCurrency: String,
 }));
 vi.mock('../../context/PrivacyContext', () => ({ usePrivacy: () => privacy }));

@@ -4,10 +4,13 @@ import { auth, db } from '../firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { signInWithGoogle } from '../native/googleSignIn';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { PinSaveError } from './pinErrors';
 
 interface PrivacyContextType {
   isLocked: boolean;
   hasPin: boolean;
+  /** False until the saved PIN has been read: till then nobody may offer to create one. */
+  pinReady: boolean;
   biometricAvailable: boolean;
   biometricEnabled: boolean;
   enableBiometric: () => Promise<boolean>;
@@ -69,6 +72,7 @@ const PrivacyContext = createContext<PrivacyContextType | undefined>(undefined);
 
 export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [hasPin, setHasPin] = useState<boolean>(false);
+  const [pinReady, setPinReady] = useState<boolean>(false);
   const [isLocked, setIsLocked] = useState<boolean>(true);
   const [isPinModalOpen, setIsPinModalOpen] = useState<boolean>(false);
   const [pinModalMode, setPinModalMode] = useState<'enter' | 'create' | 'confirm'>('enter');
@@ -85,6 +89,7 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const automaticAttempted = useRef(false);
   const requestVersion = useRef(0);
   const unlocked = useRef(false);
+  const authVersion = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -150,21 +155,34 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const unsub = onAuthStateChanged(auth, async (user) => {
       requestVersion.current += 1;
+      const version = ++authVersion.current;
+      setPinReady(false);
       if (user) {
         setUserId(user.uid);
-        try {
-          const docRef = doc(db, 'settings', user.uid);
-          const snap = await getDoc(docRef);
-          if (snap.exists() && snap.data().pin_hash) {
-            setHasPin(true);
-            setMemoryPin(snap.data().pin_hash);
-            setMemorySalt(snap.data().pin_salt || null);
-          } else {
-            loadFromSession();
+        // A failed read is not "no PIN": offering to create one then overwrote the saved PIN.
+        // Keep trying, and keep "Crear PIN" hidden, until the settings document answers.
+        for (let attempt = 0; ; attempt++) {
+          try {
+            const snap = await getDoc(doc(db, 'settings', user.uid));
+            if (version !== authVersion.current) return;
+            const data = snap.exists() ? snap.data() : null;
+            if (data?.pin_hash) {
+              setHasPin(true);
+              setMemoryPin(data.pin_hash);
+              setMemorySalt(data.pin_salt || null);
+            } else {
+              setHasPin(false);
+              setMemoryPin(null);
+              setMemorySalt(null);
+            }
+            setPinReady(true);
+            return;
+          } catch (e) {
+            console.error("Error fetching PIN settings", e);
+            if (version !== authVersion.current) return;
+            await new Promise(resolve => setTimeout(resolve, Math.min(30000, 1000 * 2 ** attempt)));
+            if (version !== authVersion.current) return;
           }
-        } catch (e) {
-          console.error("Error fetching PIN settings", e);
-          loadFromSession();
         }
       } else {
         setUserId(null);
@@ -177,20 +195,8 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     });
 
-    return () => unsub();
+    return () => { authVersion.current += 1; unsub(); };
   }, []);
-
-  const loadFromSession = () => {
-    const activePin = sessionStorage.getItem('flowt-security-pin');
-    const activeSalt = sessionStorage.getItem('flowt-pin-salt');
-    if (activePin) {
-      setHasPin(true);
-      setMemoryPin(activePin);
-      setMemorySalt(activeSalt || null);
-    } else {
-      setHasPin(false);
-    }
-  };
 
   const lock = useCallback(() => {
     automaticAttempted.current = true;
@@ -223,12 +229,23 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   }, [biometricEnabled, requestBiometric]);
 
-  const openCreateModal = useCallback(() => {
+  const showCreateModal = useCallback(() => {
     setPinModalMode('create');
     setTempNewPin('');
     setIsPinModalOpen(true);
     setPinCallback(null);
   }, []);
+
+  const openCreateModal = useCallback(() => {
+    // Still reading the saved PIN: creating one now would replace it.
+    if (!pinReady) return;
+    // Changing an existing PIN needs the current one (or the device unlock) first.
+    if (hasPin && !unlocked.current) {
+      openUnlockModal(success => { if (success) showCreateModal(); });
+      return;
+    }
+    showCreateModal();
+  }, [pinReady, hasPin, openUnlockModal, showCreateModal]);
 
   const closePinModal = useCallback(() => {
     setIsPinModalOpen(false);
@@ -237,24 +254,41 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   const setPin = useCallback(async (newPin: string) => {
+    if (!userId) throw new PinSaveError('Inicia sesión para crear el PIN.');
+    const ref = doc(db, 'settings', userId);
+    if (!unlocked.current) {
+      // First PIN while locked: make sure no other device saved one meanwhile, or this would replace it.
+      const snap = await getDoc(ref);
+      const saved = snap.exists() ? snap.data() : null;
+      if (saved?.pin_hash) {
+        setHasPin(true);
+        setMemoryPin(saved.pin_hash);
+        setMemorySalt(saved.pin_salt || null);
+        setTempNewPin('');
+        setPinModalMode('enter');
+        throw new PinSaveError('Ya tienes un PIN guardado. Introdúcelo para entrar.');
+      }
+    }
+
     const salt = generateSalt();
     const hashedPin = await hashPinPBKDF2(newPin, salt);
-    
+
+    // Save first: a PIN that only lives in this tab came back as the old one on the next visit.
+    try {
+      await setDoc(ref, { pin_hash: hashedPin, pin_salt: salt }, { merge: true });
+    } catch (e) {
+      console.error("Error saving PIN to DB", e);
+      throw new PinSaveError('No se pudo guardar el PIN. Inténtalo de nuevo.');
+    }
+
     setMemoryPin(hashedPin);
     setMemorySalt(salt);
     sessionStorage.setItem('flowt-security-pin', hashedPin);
     sessionStorage.setItem('flowt-pin-salt', salt);
-    localStorage.removeItem('flowt-security-pin'); 
-    
-    if (userId) {
-      try {
-        await setDoc(doc(db, 'settings', userId), { pin_hash: hashedPin, pin_salt: salt }, { merge: true });
-      } catch (e) {
-        console.error("Error saving PIN to DB", e);
-      }
-    }
+    localStorage.removeItem('flowt-security-pin');
 
     setHasPin(true);
+    unlocked.current = true;
     setIsLocked(false);
     setIsPinModalOpen(false);
     setTempNewPin('');
@@ -354,6 +388,7 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
       value={{
         isLocked,
         hasPin,
+        pinReady,
         biometricAvailable,
         biometricEnabled,
         enableBiometric,

@@ -148,3 +148,63 @@ describe('privacy biometrics', () => {
     expect(biometrics.enableBiometric).toHaveBeenCalledWith('user-1');
   });
 });
+
+describe('saved PIN is never replaced by accident', () => {
+  it('does not offer to create a PIN until the saved one has been read', async () => {
+    let answer!: (snap: unknown) => void;
+    mocks.getDoc.mockImplementation(() => new Promise(done => { answer = done; }));
+    const { result } = renderHook(usePrivacy, { wrapper: ({ children }) => <PrivacyProvider>{children}</PrivacyProvider> });
+    expect(result.current.pinReady).toBe(false);
+    act(() => result.current.openCreateModal());
+    expect(result.current.isPinModalOpen).toBe(false);
+    await act(async () => answer({ exists: () => true, data: () => ({ pin_hash: 'hash' }) }));
+    expect(result.current.pinReady).toBe(true);
+    expect(result.current.hasPin).toBe(true);
+  });
+
+  it('keeps retrying a failed read instead of treating it as "no PIN"', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mocks.getDoc.mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue({ exists: () => true, data: () => ({ pin_hash: 'hash' }) });
+      const { result } = renderHook(usePrivacy, { wrapper: ({ children }) => <PrivacyProvider>{children}</PrivacyProvider> });
+      await act(async () => {});
+      expect(result.current.pinReady).toBe(false);
+      expect(result.current.hasPin).toBe(false);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+      expect(result.current.pinReady).toBe(true);
+      expect(result.current.hasPin).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks for the current PIN before changing it while locked', async () => {
+    vi.mocked(biometrics.biometricEnabled).mockReturnValue(false);
+    const { result } = await setup();
+    act(() => result.current.openCreateModal());
+    expect(result.current.pinModalMode).toBe('enter');
+  });
+
+  it('refuses a first PIN when another device already saved one', async () => {
+    mocks.getDoc.mockResolvedValueOnce({ exists: () => false, data: () => ({}) })
+      .mockResolvedValue({ exists: () => true, data: () => ({ pin_hash: 'other', pin_salt: 'aa' }) });
+    const { result } = renderHook(usePrivacy, { wrapper: ({ children }) => <PrivacyProvider>{children}</PrivacyProvider> });
+    await waitFor(() => expect(result.current.pinReady).toBe(true));
+    expect(result.current.hasPin).toBe(false);
+    await act(async () => { await expect(result.current.setPin('1234')).rejects.toThrow('Ya tienes un PIN'); });
+    expect(mocks.setDoc).not.toHaveBeenCalled();
+    expect(result.current.hasPin).toBe(true);
+    expect(result.current.pinModalMode).toBe('enter');
+  });
+
+  it('reports a PIN that could not be saved instead of keeping it only in this tab', async () => {
+    mocks.getDoc.mockResolvedValue({ exists: () => false, data: () => ({}) });
+    mocks.setDoc.mockRejectedValue(new Error('permission-denied'));
+    const { result } = renderHook(usePrivacy, { wrapper: ({ children }) => <PrivacyProvider>{children}</PrivacyProvider> });
+    await waitFor(() => expect(result.current.pinReady).toBe(true));
+    await act(async () => { await expect(result.current.setPin('1234')).rejects.toThrow('No se pudo guardar'); });
+    expect(result.current.hasPin).toBe(false);
+    expect(sessionStorage.getItem('flowt-security-pin')).toBeNull();
+  });
+});

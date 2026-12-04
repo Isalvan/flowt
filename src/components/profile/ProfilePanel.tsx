@@ -22,7 +22,7 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
   movimientos = [],
   huchas = [],
 }) => {
-  const { hasPin, openCreateModal, removePin, isLocked, biometricAvailable, biometricEnabled, enableBiometric, disableBiometric, openUnlockModal } = usePrivacy();
+  const { hasPin, pinReady, openCreateModal, removePin, isLocked, biometricAvailable, biometricEnabled, enableBiometric, disableBiometric, openUnlockModal } = usePrivacy();
   const [biometricError, setBiometricError] = useState(false);
   const { horasSemanales, umbralCompraPequena, inicioPeriodo, cifraDestacada, updatePreferences } = usePreferences();
   const wallets = huchas.filter(h => h.activa !== false);
@@ -50,16 +50,16 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
 
   const handleChangePin = () => {
     onClose();
-    if (isLocked) {
-      // If locked, we need to unlock first before changing, but openCreateModal overwrites it immediately.
-      // Wait, openCreateModal sets mode to 'create'. 
-      openCreateModal();
-    } else {
-      openCreateModal();
-    }
+    // Asks for the current PIN first when locked, and waits until the saved PIN is known.
+    openCreateModal();
   };
 
   const handleRemovePin = async () => {
+    if (isLocked) {
+      onClose();
+      openUnlockModal(success => { if (success) void removePin(); });
+      return;
+    }
     await removePin();
     onClose();
   };
@@ -129,7 +129,7 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
             {/* Locked, nothing personal is shown or can be changed, preferences included. */}
             {isLocked ? <div className="rounded-2xl bg-surface-2 p-5">
               <p className="text-xs leading-relaxed text-ink-soft">Desbloquea Flowt para ver y cambiar tus preferencias.</p>
-              <button type="button" onClick={() => hasPin ? openUnlockModal() : openCreateModal()} className="mt-3 rounded-lg py-1 text-xs font-bold text-brand-ink underline-offset-4 hover:underline">{hasPin ? 'Desbloquear' : 'Crear PIN'}</button>
+              <button type="button" onClick={() => hasPin ? openUnlockModal() : openCreateModal()} className="mt-3 rounded-lg py-1 text-xs font-bold text-brand-ink underline-offset-4 hover:underline">{hasPin || !pinReady ? 'Desbloquear' : 'Crear PIN'}</button>
             </div> : <div className="rounded-2xl bg-surface-2 p-5 flex flex-col gap-5">
               {wallets.length > 0 && <div>
                 <label className="field-label" htmlFor="profile-featured">Cifra destacada</label>
@@ -224,7 +224,7 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
                 </span>
                 <div className="flex-1 min-w-0">
                   <span className="block text-sm font-bold text-ink">
-                    {hasPin ? 'Cambiar PIN actual' : 'Crear un nuevo PIN'}
+                    {hasPin || !pinReady ? 'Cambiar PIN actual' : 'Crear un nuevo PIN'}
                   </span>
                   <span className="block text-xs text-ink-soft mt-0.5">
                     Protege tus saldos con código de 4 dígitos

@@ -95,7 +95,7 @@ interface DashboardViewProps {
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = (props) => {
-  const { isLocked, formatCurrency, biometricEnabled, openUnlockModal } = usePrivacy();
+  const { isLocked, formatCurrency, biometricEnabled, openUnlockModal, pinReady } = usePrivacy();
   const { inicioPeriodo, cifraDestacada } = usePreferences();
   // On a phone, Inicio keeps what you check daily on top and folds the analysis cards.
   const isPhone = useMediaQuery(PHONE_QUERY);
@@ -278,10 +278,12 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
             <Lock size={22} />
           </span>
           <h3 className="font-title mt-6 text-balance text-2xl font-bold text-ink sm:text-3xl">
-            {props.hasPin ? "Tus datos están ocultos" : "Protege tus datos con un PIN"}
+            {props.hasPin || !pinReady ? "Tus datos están ocultos" : "Protege tus datos con un PIN"}
           </h3>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-soft">
-            {props.hasPin
+            {!pinReady
+              ? "Comprobando tu PIN…"
+              : props.hasPin
               ? biometricEnabled
                 ? "Usa el desbloqueo de este dispositivo o tu PIN para ver tus saldos, carteras y movimientos."
                 : "Introduce tu PIN para ver tus saldos, carteras y movimientos."
@@ -290,10 +292,11 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
           <button
             type="button"
             onClick={props.onUnlock}
-            className="dashboard-primary-button mt-7 !px-6 !py-3.5 !text-sm"
+            disabled={!pinReady}
+            className="dashboard-primary-button mt-7 !px-6 !py-3.5 !text-sm disabled:opacity-60"
           >
             {props.hasPin && biometricEnabled ? <Fingerprint size={15} /> : <Lock size={15} />}
-            {props.hasPin ? "Desbloquear" : "Crear PIN"}
+            {props.hasPin || !pinReady ? "Desbloquear" : "Crear PIN"}
           </button>
           {props.hasPin && biometricEnabled && (
             <button type="button" className="mt-3 rounded-lg px-2 py-1 text-xs font-bold text-brand-ink underline-offset-4 hover:underline" onClick={() => openUnlockModal(undefined, { pinOnly: true })}>Usar el PIN</button>

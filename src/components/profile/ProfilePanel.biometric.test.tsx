@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ProfilePanel } from './ProfilePanel';
 
 const privacy = vi.hoisted(() => ({
+  pinReady: true,
   hasPin: true, isLocked: false, biometricAvailable: true, biometricEnabled: false,
   enableBiometric: vi.fn(), disableBiometric: vi.fn(), openUnlockModal: vi.fn(),
 }));

@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { PinSaveError } from '../../context/pinErrors';
 import { Lock, Delete, Sparkles, AlertTriangle, X } from 'lucide-react';
 
 export const PinModal: React.FC = () => {
@@ -26,6 +27,15 @@ export const PinModal: React.FC = () => {
   
   const [isRecoveryMode, setIsRecoveryMode] = useState<boolean>(false);
   const [isRecovering, setIsRecovering] = useState<boolean>(false);
+  const modeRef = useRef(pinModalMode);
+  useEffect(() => { modeRef.current = pinModalMode; }, [pinModalMode]);
+
+  // The modal can move on by itself (unlock first, then "Cambiar PIN"): start the new step clean.
+  const [shownMode, setShownMode] = useState(pinModalMode);
+  if (shownMode !== pinModalMode) {
+    setShownMode(pinModalMode);
+    setIsSuccess(false);
+  }
 
   // Focus modal & handle physical keyboard inputs
   useEffect(() => {
@@ -88,7 +98,8 @@ export const PinModal: React.FC = () => {
           setIsSuccess(true);
           setFailedAttempts(0);
           setTimeout(() => {
-            closePinModal();
+            // Unlocking to change the PIN moves straight on to "create": don't close that.
+            if (modeRef.current === 'enter') closePinModal();
           }, 600);
         } else {
           // Trigger shake and progressive delay
@@ -118,7 +129,19 @@ export const PinModal: React.FC = () => {
         if (pin === tempNewPin) {
           setIsSuccess(true);
           setTimeout(async () => {
-            await setPin(pin);
+            try {
+              await setPin(pin);
+            } catch (error) {
+              console.error('Error saving PIN:', error);
+              setIsSuccess(false);
+              setIsShaking(true);
+              setErrorMessage(error instanceof PinSaveError ? error.message : 'No se pudo guardar el PIN. Inténtalo de nuevo.');
+              setTimeout(() => setIsShaking(false), 500);
+              setPinState('');
+              setTempNewPin('');
+              // setPin switches to "enter" itself when a PIN was already saved.
+              if (modeRef.current === 'confirm') setPinModalMode('create');
+            }
           }, 600);
         } else {
           setIsShaking(true);
