@@ -153,3 +153,9 @@ export interface CorreoHistorico {
   banco?: string;
   created_at?: any;
 }
+
+export type ResourceStatus = 'loading' | 'ready' | 'error';
+
+export type LoadableResource = 'wallets' | 'categories' | 'recent' | 'summary' | 'chart' | 'subscriptions' | 'mail';
+
+export type ResourceLoadStates = Record<LoadableResource, ResourceStatus>;

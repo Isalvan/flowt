@@ -6,6 +6,8 @@ import { usePrivacy } from '../../context/PrivacyContext';
 
 interface FinancialOverviewProps {
   balance: number;
+  balanceStatus?: 'loading' | 'error';
+  onRetryBalance?: () => void;
   featured?: { nombre: string; saldo: number; accent: string };
   ingresos: number;
   gastos: number;
@@ -13,6 +15,8 @@ interface FinancialOverviewProps {
   periodLabel?: string;
   /** The balance remains available while the period figures are unavailable. */
   periodStatus?: 'loading' | 'error';
+  periodErrorMessage?: string;
+  onRetryPeriod?: () => void;
   /** Running net of the period, oldest first. Drawn as the line behind the figures. */
   trend?: number[];
 }
@@ -103,9 +107,23 @@ const TrendLine: React.FC<{ values: number[]; className?: string }> = ({ values,
   );
 };
 
-export const FinancialOverview: React.FC<FinancialOverviewProps> = ({ balance, featured, ingresos, gastos, periodLabel, periodStatus, trend }) => {
+export const FinancialOverview: React.FC<FinancialOverviewProps> = ({
+  balance,
+  balanceStatus,
+  onRetryBalance,
+  featured,
+  ingresos,
+  gastos,
+  periodLabel,
+  periodStatus,
+  periodErrorMessage,
+  onRetryPeriod,
+  trend,
+}) => {
   const { isLocked } = usePrivacy();
   const [showTotal, setShowTotal] = useState(false);
+  const showingTotal = !featured || showTotal;
+  const effectiveBalanceStatus = isLocked || !showingTotal ? undefined : balanceStatus;
   const displayedBalance = featured && !showTotal ? featured.saldo : balance;
   const status = isLocked ? undefined : periodStatus;
   const spent = ingresos > 0 ? Math.round((gastos / ingresos) * 100) : 0;
@@ -129,9 +147,19 @@ export const FinancialOverview: React.FC<FinancialOverviewProps> = ({ balance, f
             <span className="truncate">{showTotal ? 'Saldo total' : featured.nombre}</span>
             <ArrowLeftRight size={12} aria-hidden="true" className="shrink-0 text-ink-faint" />
           </button> : <p className="eyebrow">Saldo actual</p>}
-          <p className={`figure mt-3 whitespace-nowrap text-[2.9rem] sm:text-6xl ${displayedBalance < 0 && !isLocked ? 'text-rose-500' : 'text-ink'}`}>
-            {isLocked ? '•••• €' : <Balance key={featured && !showTotal ? 'featured' : 'total'} value={displayedBalance} />}
+          <p className={`figure mt-3 whitespace-nowrap text-[2.9rem] sm:text-6xl ${!effectiveBalanceStatus && displayedBalance < 0 && !isLocked ? 'text-rose-500' : 'text-ink'}`}>
+            {isLocked ? '•••• €' : effectiveBalanceStatus ? '—' : <Balance key={featured && !showTotal ? 'featured' : 'total'} value={displayedBalance} />}
           </p>
+          {effectiveBalanceStatus === 'error' && (
+            <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
+              <span>No se pudo cargar el saldo.</span>
+              {onRetryBalance && (
+                <button type="button" onClick={onRetryBalance} className="dashboard-secondary-button !px-2.5 !py-1 text-xs">
+                  Reintentar
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {showTrend ? <TrendLine values={trend} className="h-14 lg:h-20" /> : <div className="hidden lg:block" />}
@@ -159,9 +187,20 @@ export const FinancialOverview: React.FC<FinancialOverviewProps> = ({ balance, f
       </div>
 
       {status ? (
-        <p className="mt-6 text-sm text-ink-soft" role={status === 'error' ? 'alert' : 'status'}>
-          {status === 'error' ? 'No se pudieron cargar los movimientos históricos.' : 'Cargando movimientos…'}
-        </p>
+        status === 'error' ? (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft" role="alert">
+            <p>{periodErrorMessage ?? 'No se pudieron cargar los movimientos históricos.'}</p>
+            {onRetryPeriod && (
+              <button type="button" onClick={onRetryPeriod} className="dashboard-secondary-button">
+                Reintentar
+              </button>
+            )}
+          </div>
+        ) : (
+          <p className="mt-6 text-sm text-ink-soft" role="status">
+            Cargando movimientos…
+          </p>
+        )
       ) : <div className="mt-6">
         <div className="mb-2.5 flex items-baseline justify-between gap-3 text-xs">
           <span className="text-ink-soft">

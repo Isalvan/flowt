@@ -15,6 +15,7 @@ interface FinanceStatsInput {
 
 /** Figures derived from the loaded data: totals, typical income, budgets and the six-period chart. */
 export const useFinanceStats = ({ chartMovements, huchas, suscripciones, userStats, inicioPeriodo }: FinanceStatsInput) => {
+  const statsAvailable = userStats !== null;
   const totalIngresos = userStats?.total_ingresos ?? 0;
   const totalGastos = userStats?.total_gastos ?? 0;
   const balance = totalIngresos - totalGastos;
@@ -57,6 +58,7 @@ export const useFinanceStats = ({ chartMovements, huchas, suscripciones, userSta
   }, [chartMovements, inicioPeriodo, periodConfig]);
 
   return {
+    statsAvailable,
     totalIngresos,
     mediaIngresos,
     totalGastos,

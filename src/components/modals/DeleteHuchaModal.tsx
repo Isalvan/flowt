@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Trash2, AlertTriangle, Settings, Grid, CheckCircle2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
+import { ApiError } from '../../api/client';
 import { type Hucha } from '../../types';
 
 interface DeleteHuchaModalProps {
@@ -24,7 +25,7 @@ export const DeleteHuchaModal: React.FC<DeleteHuchaModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const remainingHuchas = allHuchas.filter(h => h.id !== huchaToDelete?.id);
+  const remainingHuchas = allHuchas.filter(h => h.id !== huchaToDelete?.id && h.activa !== false);
   const totalFunds = huchaToDelete?.saldo_acumulado || 0;
   const isDebtMode = huchaToDelete ? (huchaToDelete.deuda_pendiente || 0) > 0 : false;
 
@@ -34,7 +35,10 @@ export const DeleteHuchaModal: React.FC<DeleteHuchaModalProps> = ({
       setMode('auto');
       setError(null);
       if (isDebtMode) {
-        setDebtAssignedTo(huchaToDelete.deuda_con || (remainingHuchas[0]?.id ?? ''));
+        const defaultAssignee = remainingHuchas.some(h => h.id === huchaToDelete.deuda_con)
+          ? huchaToDelete.deuda_con!
+          : (remainingHuchas[0]?.id ?? '');
+        setDebtAssignedTo(defaultAssignee);
       } else {
         const initialDists: Record<string, number> = {};
         remainingHuchas.forEach(h => {
@@ -76,8 +80,13 @@ export const DeleteHuchaModal: React.FC<DeleteHuchaModalProps> = ({
     try {
       await onConfirmDelete(huchaToDelete, isDebtMode ? 'debt' : mode, manualDistributions, debtAssignedTo);
       onClose();
-    } catch (err: any) {
-      setError(err.message || 'Error al procesar el borrado de la cartera');
+    } catch (err: unknown) {
+      const message = err instanceof ApiError
+        ? err.userMessage
+        : err instanceof Error && err.message
+          ? err.message
+          : 'Error al procesar el borrado de la cartera';
+      setError(message);
     } finally {
       setIsLoading(false);
     }

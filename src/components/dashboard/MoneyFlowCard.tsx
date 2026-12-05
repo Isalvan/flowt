@@ -11,9 +11,11 @@ interface MoneyFlowCardProps {
   allMovimientos: readonly Movimiento[];
   periodLabel: string;
   periodStatus?: 'loading' | 'error';
+  periodErrorMessage?: string;
+  onRetry?: () => void;
 }
 
-export function MoneyFlowCard({ allMovimientos, periodLabel, periodStatus }: MoneyFlowCardProps) {
+export function MoneyFlowCard({ allMovimientos, periodLabel, periodStatus, periodErrorMessage, onRetry }: MoneyFlowCardProps) {
   const { isLocked, formatCurrency } = usePrivacy();
   const { categoryLabel, suggestCategory } = useCategories();
   const flow = useMemo(() => buildMoneyFlow(allMovimientos, movement => {
@@ -53,7 +55,16 @@ export function MoneyFlowCard({ allMovimientos, periodLabel, periodStatus }: Mon
       </button>}
     </div>
     {isLocked ? <div className="grid h-72 place-items-center rounded-2xl bg-surface-2 text-sm font-semibold text-ink-faint">Gráfica protegida por privacidad</div>
-      : periodStatus ? <div className="dashboard-empty h-72" aria-busy={periodStatus === 'loading'}><p>{periodStatus === 'error' ? 'No se pudieron cargar los movimientos históricos.' : 'Cargando movimientos…'}</p></div>
+      : periodStatus ? (
+        <div className="dashboard-empty h-72" aria-busy={periodStatus === 'loading'}>
+          <p>{periodStatus === 'error' ? (periodErrorMessage ?? 'No se pudieron cargar los movimientos históricos.') : 'Cargando movimientos…'}</p>
+          {periodStatus === 'error' && onRetry && (
+            <button type="button" onClick={onRetry} className="dashboard-secondary-button mt-2">
+              Reintentar
+            </button>
+          )}
+        </div>
+      )
         : !flow ? <div className="dashboard-empty h-72"><p>Sin movimientos en este periodo</p></div>
           : <>
             <div ref={container} className="h-[26rem] w-full">

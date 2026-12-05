@@ -111,4 +111,15 @@ describe('exportación del historial completo', () => {
     expect(markdown).toContain('**Devoluciones recibidas:** +50.00€');
     expect(markdown.split('## Devoluciones recibidas')[1]).toContain('| parcial | +50.00€ | Compensa: Gasto no disponible (50.00€)');
   });
+
+  it('bloquea la exportación y permite reintentar cuando falla la carga de movimientos del periodo', () => {
+    const onRetryChartMovements = vi.fn().mockResolvedValue(undefined);
+    const props = { ...baseProps(), olderMovementsLoaded: true, chartMovementsError: true, onRetryChartMovements };
+    render(<ExportView {...props} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('No se pudo cargar el historial completo.');
+    expect(screen.getByRole('button', { name: 'Copiar como JSON' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(onRetryChartMovements).toHaveBeenCalledTimes(1);
+    expect(props.loadOlderMovements).not.toHaveBeenCalled();
+  });
 });

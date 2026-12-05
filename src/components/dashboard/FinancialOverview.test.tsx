@@ -77,4 +77,46 @@ describe('unavailable period figures', () => {
     expect(screen.getByText('Evolución de finanzas')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ver gráfico de área' })).toBeInTheDocument();
   });
+
+  it('replaces balance and chart figures with error notices and retry actions instead of 0 €', () => {
+    const retryBalance = vi.fn();
+    const retryPeriod = vi.fn();
+    render(
+      <>
+        <FinancialOverview
+          balance={0}
+          balanceStatus="error"
+          onRetryBalance={retryBalance}
+          ingresos={0}
+          gastos={0}
+          periodStatus="error"
+          periodErrorMessage="No se pudieron cargar los movimientos."
+          onRetryPeriod={retryPeriod}
+        />
+        <AnalyticsSection
+          chartData={[]}
+          huchas={[]}
+          suscripciones={[]}
+          allMovimientos={[]}
+          periodStatus="error"
+          periodErrorMessage="No se pudieron cargar los movimientos."
+          onRetry={retryPeriod}
+        />
+      </>,
+    );
+
+    const overview = screen.getByRole('region', { name: 'Resumen financiero' });
+    expect(overview).not.toHaveTextContent('0,00 €');
+    expect(within(overview).getAllByText('—')).toHaveLength(3);
+    expect(screen.getByText('No se pudo cargar el saldo.')).toBeInTheDocument();
+    expect(screen.queryByText('Aún no hay movimientos en este periodo')).not.toBeInTheDocument();
+
+    const retryButtons = screen.getAllByRole('button', { name: 'Reintentar' });
+    expect(retryButtons).toHaveLength(3);
+    fireEvent.click(retryButtons[0]);
+    expect(retryBalance).toHaveBeenCalledTimes(1);
+    fireEvent.click(retryButtons[1]);
+    fireEvent.click(retryButtons[2]);
+    expect(retryPeriod).toHaveBeenCalledTimes(2);
+  });
 });

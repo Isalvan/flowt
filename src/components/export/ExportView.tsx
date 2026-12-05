@@ -15,6 +15,8 @@ interface ExportViewProps {
   olderMovementsLoaded: boolean;
   olderMovementsError: boolean;
   loadOlderMovements: () => Promise<void>;
+  chartMovementsError?: boolean;
+  onRetryChartMovements?: () => Promise<void>;
   huchas: Hucha[];
   suscripciones: Suscripcion[];
   userStats: { total_ingresos: number; total_gastos: number } | null;
@@ -43,7 +45,7 @@ const DEFAULT_FILTERS: FilterState = {
   searchTerm: '',
 };
 
-export const ExportView: React.FC<ExportViewProps> = ({ movimientos, olderMovements, olderMovementsLoading, olderMovementsLoaded, olderMovementsError, loadOlderMovements, huchas, suscripciones, userId }) => {
+export const ExportView: React.FC<ExportViewProps> = ({ movimientos, olderMovements, olderMovementsLoading, olderMovementsLoaded, olderMovementsError, loadOlderMovements, chartMovementsError, onRetryChartMovements, huchas, suscripciones, userId }) => {
   const { categoryLabel, suggestCategory } = useCategories();
   const { isLocked } = usePrivacy();
   useEffect(() => {
@@ -54,7 +56,8 @@ export const ExportView: React.FC<ExportViewProps> = ({ movimientos, olderMoveme
 
   const historialCompleto = useMemo(() => unirHistorialExportacion(movimientos, olderMovements), [movimientos, olderMovements]);
   const informeHistorico = useMemo(() => calcularInformeExportacion(historialCompleto), [historialCompleto]);
-  const historialPendiente = olderMovementsLoading || !olderMovementsLoaded || olderMovementsError;
+  const historialError = olderMovementsError || Boolean(chartMovementsError);
+  const historialPendiente = olderMovementsLoading || !olderMovementsLoaded || historialError;
   
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [presets, setPresets] = useState<Preset[]>([]);
@@ -578,11 +581,20 @@ export const ExportView: React.FC<ExportViewProps> = ({ movimientos, olderMoveme
             </div>
 
             <div className="flex flex-col gap-2.5">
-              {olderMovementsError ? (
+              {historialError ? (
                 <div className="notice" role="alert">
                   <p>No se pudo cargar el historial completo.</p>
-                  <button type="button" className="dashboard-secondary-button" disabled={olderMovementsLoading}
-                    onClick={() => void loadOlderMovements()}>Reintentar</button>
+                  <button
+                    type="button"
+                    className="dashboard-secondary-button"
+                    disabled={olderMovementsLoading}
+                    onClick={() => {
+                      if (chartMovementsError) void onRetryChartMovements?.();
+                      if (olderMovementsError) void loadOlderMovements();
+                    }}
+                  >
+                    Reintentar
+                  </button>
                 </div>
               ) : historialPendiente && !isLocked ? (
                 <p className="dashboard-subtitle" role="status">Cargando el historial completo…</p>

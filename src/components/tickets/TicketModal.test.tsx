@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TicketModal, type TicketModalProps } from './TicketModal';
 import { DEMO_TICKET } from '../../utils/demoData';
 import { scanTicket } from '../../utils/ticketApi';
+import { TicketAttachError } from '../../utils/ticketError';
 
 vi.mock('../../utils/ticketApi', () => ({ hasTicketApi: () => true, scanTicket: vi.fn() }));
 vi.mock('../../utils/ticketImage', () => ({ prepareTicketImage: vi.fn(async () => ({ image: 'photo', mime: 'image/jpeg', preview: 'data:image/jpeg;base64,cGhvdG8=' })) }));
@@ -107,5 +108,21 @@ describe('TicketModal', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('No se ha guardado');
     expect(p.onClose).not.toHaveBeenCalled();
     get.mockRestore();
+  });
+  it('reuses the created movement id and retries only onAttach when receipt PUT fails after expense POST', async () => {
+    const p = props({
+      onSave: vi.fn(async () => { throw new TicketAttachError('tx-99', 'El gasto se ha guardado, pero falló el detalle del ticket.'); }),
+      onAttach: vi.fn(async () => {}),
+    });
+    render(<TicketModal {...p} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Guardar gasto' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('falló el detalle del ticket');
+    expect(p.onClose).not.toHaveBeenCalled();
+    expect(p.onSave).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar detalle del ticket' }));
+    await waitFor(() => expect(p.onAttach).toHaveBeenCalledWith('tx-99', expect.objectContaining({ comercio: 'Mercadona' })));
+    expect(p.onSave).toHaveBeenCalledTimes(1);
+    expect(p.onClose).toHaveBeenCalledOnce();
   });
 });

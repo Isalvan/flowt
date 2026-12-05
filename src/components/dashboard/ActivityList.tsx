@@ -59,6 +59,8 @@ interface ActivityListProps {
   onDeleteMovimiento: (mov: Movimiento) => void;
   /** Shows only this many movements, without the search bar, until «Ver todos» opens the full list. */
   initialVisible?: number;
+  loadStatus?: 'loading' | 'error';
+  onRetry?: () => void;
 }
 
 export const ActivityList: React.FC<ActivityListProps> = ({
@@ -78,6 +80,8 @@ export const ActivityList: React.FC<ActivityListProps> = ({
   onChangeHucha,
   onDeleteMovimiento,
   initialVisible,
+  loadStatus,
+  onRetry,
 }) => {
   const { categories: MOVEMENT_CATEGORIES, categoryLabel, suggestCategory } = useCategories();
   const { banks } = useBanks();
@@ -756,6 +760,19 @@ export const ActivityList: React.FC<ActivityListProps> = ({
               </div>
             );
           })
+        ) : loadStatus === 'error' ? (
+          <div role="alert" className="dashboard-empty animate-in fade-in my-1 py-10 duration-300">
+            <p className="text-sm font-bold text-ink">No se pudieron cargar los movimientos</p>
+            {onRetry && (
+              <button type="button" onClick={onRetry} className="dashboard-secondary-button mt-2">
+                Reintentar
+              </button>
+            )}
+          </div>
+        ) : loadStatus === 'loading' ? (
+          <div role="status" className="dashboard-empty animate-in fade-in my-1 py-10 duration-300">
+            <p className="text-sm text-ink-soft">Cargando movimientos…</p>
+          </div>
         ) : (
           <div className="dashboard-empty animate-in fade-in my-1 py-10 duration-300">
             <EmptyIllustration />

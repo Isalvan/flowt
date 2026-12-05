@@ -27,6 +27,8 @@ interface AjustesOrchestratorProps {
   
   // Export props
   chartMovements: Movimiento[];
+  chartMovementsError?: boolean;
+  onRetryChartMovements?: () => Promise<void>;
   countMovimientosWithoutBank?: () => Promise<number>;
   assignMovimientosWithoutBank?: (banco: string) => Promise<void>;
   olderMovements: Movimiento[];
@@ -63,6 +65,8 @@ export const AjustesOrchestrator: React.FC<AjustesOrchestratorProps> = ({
   onCancelSuscripcion,
   onUndoCancelSuscripcion,
   chartMovements,
+  chartMovementsError,
+  onRetryChartMovements,
   countMovimientosWithoutBank,
   assignMovimientosWithoutBank,
   olderMovements,
@@ -266,6 +270,8 @@ export const AjustesOrchestrator: React.FC<AjustesOrchestratorProps> = ({
             olderMovementsLoaded={olderMovementsLoaded}
             olderMovementsError={olderMovementsError}
             loadOlderMovements={loadOlderMovements}
+            chartMovementsError={chartMovementsError}
+            onRetryChartMovements={onRetryChartMovements}
             huchas={huchas}
             suscripciones={suscripciones}
             userStats={userStats}

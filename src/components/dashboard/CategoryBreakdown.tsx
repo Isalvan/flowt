@@ -11,11 +11,13 @@ interface CategoryBreakdownProps {
   allMovimientos: readonly Movimiento[];
   periodLabel: string;
   periodStatus?: 'loading' | 'error';
+  periodErrorMessage?: string;
+  onRetry?: () => void;
 }
 
 const formatPercentage = (value: number) => `${value.toLocaleString('es-ES', { maximumFractionDigits: 2 })} %`;
 
-export const CategoryBreakdown = ({ allMovimientos, periodLabel, periodStatus }: CategoryBreakdownProps) => {
+export const CategoryBreakdown = ({ allMovimientos, periodLabel, periodStatus, periodErrorMessage, onRetry }: CategoryBreakdownProps) => {
   const { isLocked, formatCurrency } = usePrivacy();
   const { categoryLabel, suggestCategory } = useCategories();
   // The chosen category, else a confident suggestion; a low-confidence guess stays uncategorised.
@@ -54,7 +56,12 @@ export const CategoryBreakdown = ({ allMovimientos, periodLabel, periodStatus }:
         </div>
       ) : periodStatus ? (
         <div className="dashboard-empty h-64" aria-busy={periodStatus === 'loading'}>
-          <p>{periodStatus === 'error' ? 'No se pudieron cargar los movimientos históricos.' : 'Cargando movimientos…'}</p>
+          <p>{periodStatus === 'error' ? (periodErrorMessage ?? 'No se pudieron cargar los movimientos históricos.') : 'Cargando movimientos…'}</p>
+          {periodStatus === 'error' && onRetry && (
+            <button type="button" onClick={onRetry} className="dashboard-secondary-button mt-2">
+              Reintentar
+            </button>
+          )}
         </div>
       ) : !categories.length ? (
         <div className="dashboard-empty h-64"><p>Sin gastos en este periodo</p></div>

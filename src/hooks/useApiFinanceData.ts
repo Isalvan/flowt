@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import type { Hucha, Movimiento, Suscripcion, PendingEmail, CorreoHistorico, RentaTipo } from '../types';
+import type { Hucha, LoadableResource, Movimiento, ResourceLoadStates, ResourceStatus, Suscripcion, PendingEmail, CorreoHistorico, RentaTipo } from '../types';
 import { usePrivacy } from '../context/PrivacyContext';
 import { usePreferences } from '../context/PreferencesContext';
 import { api, ApiError, getAllPages, type Paginated } from '../api/client';
@@ -27,6 +27,7 @@ import { explicitIncomeSplit, splitIncome } from '../utils/incomeSplit';
 import { sanitizeConcepto } from '../utils/sanitize';
 import { isRentaTipo } from '../utils/renta';
 import { getNextSubscriptionChargeDate, toLocalDateKey } from '../utils/subscriptions';
+import { TicketAttachError } from '../utils/ticketError';
 import { useFeedback } from './finance/useFeedback';
 import { useFinanceStats } from './finance/useFinanceStats';
 import { useMovementWindow } from './finance/useMovementWindow';
@@ -34,12 +35,32 @@ import type { useFirestoreFinanceData } from './useFinanceData';
 
 type FinanceData = ReturnType<typeof useFirestoreFinanceData>;
 type ConvertRow = { huchaId: string; tipoAportacion: 'flat' | 'porcentaje' | 'resto'; value: number };
-type Resource = 'wallets' | 'categories' | 'recent' | 'chart' | 'subscriptions' | 'mail' | 'banks';
+type Resource = LoadableResource | 'banks';
+type RequestKey = 'wallets' | 'categories' | 'recent' | 'summary' | 'chart' | 'subscriptions' | 'mailPending' | 'mailHistory' | 'older';
 
 const F = '/api/v1/flowt';
-const ALL: Resource[] = ['wallets', 'categories', 'recent', 'chart', 'subscriptions', 'mail', 'banks'];
+const ALL: Resource[] = ['wallets', 'categories', 'recent', 'summary', 'chart', 'subscriptions', 'mail', 'banks'];
+
+const INITIAL_RESOURCE_STATES: ResourceLoadStates = {
+  wallets: 'loading',
+  categories: 'loading',
+  recent: 'loading',
+  summary: 'loading',
+  chart: 'loading',
+  subscriptions: 'loading',
+  mail: 'loading',
+};
 
 const dayKey = (date: Date) => toLocalDateKey(date);
+
+const isAbortError = (error: unknown) => error instanceof Error && error.name === 'AbortError';
+
+const combineMailStatus = (pending: ResourceStatus, history: ResourceStatus): ResourceStatus =>
+  pending === 'error' || history === 'error'
+    ? 'error'
+    : pending === 'loading' || history === 'loading'
+      ? 'loading'
+      : 'ready';
 
 const errorMessage = (error: unknown, fallback: string) =>
   error instanceof ApiError ? error.userMessage : error instanceof Error && error.message ? error.message : fallback;
@@ -68,53 +89,180 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
   const [history, setHistory] = useState<ApiBankEmail[]>([]);
   // All-time gross totals (what stats/{uid} held in Firestore), from GET /transactions/summary without dates.
   const [totals, setTotals] = useState<{ income_minor: number; expense_minor: number } | null>(null);
-  const [chartMovementsLoading, setChartLoading] = useState(true);
-  const [huchasLoading, setWalletsLoading] = useState(true);
+  const [resourceStates, setResourceStates] = useState<ResourceLoadStates>(INITIAL_RESOURCE_STATES);
+  const chartMovementsLoading = resourceStates.chart === 'loading';
+  const huchasLoading = resourceStates.wallets === 'loading';
 
   const windowStart = useMovementWindow(inicioPeriodo);
   const { toast, setToast, confirmModal, setConfirmModal, showToast } = useFeedback();
 
   useEffect(() => { if (enabled) startApiSession(); }, [enabled]);
 
-  // Each load carries the session generation; answers from a previous session are dropped.
+  // Each load carries the session generation and a per-resource sequence; stale or aborted answers are dropped.
   const generation = useRef(0);
+  const requestSeq = useRef<Partial<Record<RequestKey, number>>>({});
+  const controllers = useRef<Partial<Record<RequestKey, AbortController>>>({});
+  const olderStatusRef = useRef<'idle' | 'loading' | 'loaded' | 'error'>('idle');
+  const mailPartStatus = useRef<{ pending: ResourceStatus; history: ResourceStatus }>({ pending: 'loading', history: 'loading' });
   const banksCache = useRef<ApiBank[] | null>(null);
-  const load = useCallback(async (resources: Resource[]) => {
-    const gen = generation.current;
-    const keep = () => gen === generation.current;
-    const tasks: Promise<unknown>[] = [];
-    const run = <T,>(promise: Promise<T>, apply: (value: T) => void, after?: () => void) => tasks.push(promise
-      .then(value => { if (keep()) apply(value); })
-      .catch(error => { if (keep()) console.error('Flowt API:', error); })
-      .finally(() => { if (keep()) after?.(); }));
 
-    if (resources.includes('wallets')) run(api.get<{ data: ApiWallet[] }>(`${F}/wallets`), r => setWallets(r.data), () => setWalletsLoading(false));
-    if (resources.includes('categories')) run(api.get<{ data: ApiCategory[] }>(`${F}/categories`), r => setCategories(r.data));
+  const abortAllRequests = useCallback(() => {
+    for (const controller of Object.values(controllers.current)) controller?.abort();
+    controllers.current = {};
+  }, []);
+
+  const beginRequest = useCallback((key: RequestKey) => {
+    controllers.current[key]?.abort();
+    const controller = new AbortController();
+    controllers.current[key] = controller;
+    const gen = generation.current;
+    const seq = (requestSeq.current[key] ?? 0) + 1;
+    requestSeq.current[key] = seq;
+    const isLatest = () => gen === generation.current && requestSeq.current[key] === seq;
+    const finish = () => {
+      if (controllers.current[key] === controller) delete controllers.current[key];
+    };
+    return { signal: controller.signal, isLatest, finish };
+  }, []);
+
+  const setStatus = useCallback((resource: LoadableResource, status: ResourceStatus) => {
+    setResourceStates(prev => (prev[resource] === status ? prev : { ...prev, [resource]: status }));
+  }, []);
+
+  const load = useCallback(async (resources: Resource[], options: { markLoading?: boolean } = {}) => {
+    const tasks: Promise<unknown>[] = [];
+    const markLoading = Boolean(options.markLoading);
+    const run = <T,>(
+      key: RequestKey,
+      resource: LoadableResource | null,
+      fetcher: (signal: AbortSignal) => Promise<T>,
+      apply: (value: T) => void,
+      onError?: () => void,
+    ) => {
+      const { signal, isLatest, finish } = beginRequest(key);
+      if (markLoading && resource) setStatus(resource, 'loading');
+      tasks.push(
+        fetcher(signal)
+          .then(value => {
+            if (!isLatest()) return;
+            apply(value);
+            if (resource) setStatus(resource, 'ready');
+          })
+          .catch(error => {
+            if (!isLatest() || isAbortError(error)) return;
+            console.error('Flowt API:', error);
+            onError?.();
+            if (resource) setStatus(resource, 'error');
+          })
+          .finally(finish),
+      );
+    };
+
+    if (resources.includes('wallets')) {
+      run('wallets', 'wallets', signal => api.get<{ data: ApiWallet[] }>(`${F}/wallets`, undefined, signal), r => setWallets(r.data));
+    }
+    if (resources.includes('categories')) {
+      run('categories', 'categories', signal => api.get<{ data: ApiCategory[] }>(`${F}/categories`, undefined, signal), r => setCategories(r.data));
+    }
     if (resources.includes('recent')) {
-      run(api.get<Paginated<ApiTransaction>>(`${F}/transactions`, { per_page: 10 }), r => setRecent(r.data));
-      run(api.get<{ data: { totals: { currency: string; income_minor: number; expense_minor: number }[] } }>(`${F}/transactions/summary`), r => {
-        const eur = r.data.totals.find(t => t.currency === 'EUR') ?? r.data.totals[0];
-        setTotals({ income_minor: eur?.income_minor ?? 0, expense_minor: eur?.expense_minor ?? 0 });
-      });
+      run('recent', 'recent', signal => api.get<Paginated<ApiTransaction>>(`${F}/transactions`, { per_page: 10 }, signal), r => setRecent(r.data));
+    }
+    if (resources.includes('summary')) {
+      run(
+        'summary',
+        'summary',
+        signal => api.get<{ data: { totals: { currency: string; income_minor: number; expense_minor: number }[] } }>(`${F}/transactions/summary`, undefined, signal),
+        r => {
+          const eur = r.data.totals.find(t => t.currency === 'EUR') ?? r.data.totals[0];
+          setTotals({ income_minor: eur?.income_minor ?? 0, expense_minor: eur?.expense_minor ?? 0 });
+        },
+      );
     }
     if (resources.includes('chart')) {
-      run(getAllPages<ApiTransaction>(`${F}/transactions`, { from: dayKey(windowStart), per_page: 500 }), setChart, () => setChartLoading(false));
+      run('chart', 'chart', signal => getAllPages<ApiTransaction>(`${F}/transactions`, { from: dayKey(windowStart), per_page: 500 }, 50, signal), setChart);
     }
     if (resources.includes('banks')) banksCache.current = null;
-    if (resources.includes('subscriptions')) run(api.get<{ data: ApiSubscription[] }>(`${F}/subscriptions`), r => setSubscriptions(r.data));
+    if (resources.includes('subscriptions')) {
+      run('subscriptions', 'subscriptions', signal => api.get<{ data: ApiSubscription[] }>(`${F}/subscriptions`, undefined, signal), r => setSubscriptions(r.data));
+    }
     if (resources.includes('mail')) {
+      if (markLoading) {
+        mailPartStatus.current = { pending: 'loading', history: 'loading' };
+        setStatus('mail', 'loading');
+      }
       // The list has no body: the review screen needs it, and there are only a few emails to review.
-      run(api.get<Paginated<ApiBankEmail>>(`${F}/mail/emails`, { status: 'needs_review', per_page: 50, include: 'body' }).then(r => r.data), setPending);
-      run(api.get<Paginated<ApiBankEmail>>(`${F}/mail/emails`, { status: 'processed', per_page: 50 }), r => setHistory(r.data));
+      run(
+        'mailPending',
+        null,
+        signal => api.get<Paginated<ApiBankEmail>>(`${F}/mail/emails`, { status: 'needs_review', per_page: 50, include: 'body' }, signal).then(r => r.data),
+        data => {
+          setPending(data);
+          mailPartStatus.current.pending = 'ready';
+          setStatus('mail', combineMailStatus(mailPartStatus.current.pending, mailPartStatus.current.history));
+        },
+        () => {
+          mailPartStatus.current.pending = 'error';
+          setStatus('mail', combineMailStatus(mailPartStatus.current.pending, mailPartStatus.current.history));
+        },
+      );
+      run(
+        'mailHistory',
+        null,
+        signal => api.get<Paginated<ApiBankEmail>>(`${F}/mail/emails`, { status: 'processed', per_page: 50 }, signal).then(r => r.data),
+        data => {
+          setHistory(data);
+          mailPartStatus.current.history = 'ready';
+          setStatus('mail', combineMailStatus(mailPartStatus.current.pending, mailPartStatus.current.history));
+        },
+        () => {
+          mailPartStatus.current.history = 'error';
+          setStatus('mail', combineMailStatus(mailPartStatus.current.pending, mailPartStatus.current.history));
+        },
+      );
     }
     await Promise.all(tasks);
-  }, [windowStart]);
+  }, [windowStart, beginRequest, setStatus]);
+
+  const fetchOlder = useCallback(async (options: { background?: boolean } = {}) => {
+    if (!active) return;
+    const { signal, isLatest, finish } = beginRequest('older');
+    if (!options.background) {
+      olderStatusRef.current = 'loading';
+      setOlder(state => ({ ...state, status: 'loading' }));
+    }
+    try {
+      const to = new Date(windowStart.getTime() - 86_400_000);
+      const items = await getAllPages<ApiTransaction>(`${F}/transactions`, { to: dayKey(to), per_page: 500 }, 200, signal);
+      if (!isLatest()) return;
+      olderStatusRef.current = 'loaded';
+      setOlder({ status: 'loaded', items });
+    } catch (error) {
+      if (!isLatest() || isAbortError(error)) return;
+      console.error('Flowt API (movimientos antiguos):', error);
+      olderStatusRef.current = 'error';
+      setOlder(state => ({ ...state, status: 'error' }));
+      showToast('No se pudieron cargar los movimientos antiguos.');
+    } finally {
+      finish();
+    }
+  }, [active, windowStart, showToast, beginRequest]);
+
+  const retryResources = useCallback(async (resources?: LoadableResource[]) => {
+    if (!active) return;
+    const errored = (Object.entries(resourceStates) as [LoadableResource, ResourceStatus][])
+      .filter(([, status]) => status === 'error')
+      .map(([key]) => key);
+    const targets: Resource[] = resources?.length ? resources : (errored.length ? errored : ALL);
+    await load(targets, { markLoading: true });
+  }, [active, resourceStates, load]);
 
   useEffect(() => {
     generation.current += 1;
+    abortAllRequests();
+    olderStatusRef.current = 'idle';
+    mailPartStatus.current = { pending: 'loading', history: 'loading' };
     /* eslint-disable react-hooks/set-state-in-effect -- the API is the external source being synchronised. */
-    setChartLoading(true);
-    setWalletsLoading(true);
+    setResourceStates(INITIAL_RESOURCE_STATES);
     setOlder({ status: 'idle', items: [] });
     if (!active) {
       // Locked or signed out: nothing financial stays in memory.
@@ -123,28 +271,47 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
     }
     /* eslint-enable react-hooks/set-state-in-effect */
     void load(ALL);
-  }, [active, load]);
+    return () => {
+      generation.current += 1;
+      abortAllRequests();
+    };
+  }, [active, load, abortAllRequests]);
 
   // Websocket notices, focus and our own writes: refetch only what changed.
   useEffect(() => {
     if (!active || !sessionUser) return;
     let queued = new Set<Resource>();
+    let refreshOlder = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const off = onResourceChanged(event => {
       if (affects(event, 'wallets')) queued.add('wallets');
       if (affects(event, 'categories')) queued.add('categories');
-      if (affects(event, 'transactions')) { queued.add('recent'); queued.add('chart'); }
+      if (affects(event, 'transactions')) {
+        queued.add('recent');
+        queued.add('summary');
+        queued.add('chart');
+        if (olderStatusRef.current === 'loaded' || olderStatusRef.current === 'loading') refreshOlder = true;
+      }
       if (affects(event, 'subscriptions')) queued.add('subscriptions');
       if (affects(event, 'bank_emails')) queued.add('mail');
       if (affects(event, 'banks')) queued.add('banks');
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => { const next = [...queued]; queued = new Set(); void load(next); }, 150);
+      timer = setTimeout(() => {
+        const next = [...queued];
+        const shouldRefreshOlder = refreshOlder;
+        queued = new Set();
+        refreshOlder = false;
+        if (next.length) void load(next);
+        if (shouldRefreshOlder && (olderStatusRef.current === 'loaded' || olderStatusRef.current === 'loading')) {
+          void fetchOlder({ background: olderStatusRef.current === 'loaded' });
+        }
+      }, 150);
     });
     let close: (() => void) | null = null;
     let cancelled = false;
     void connectRealtime(sessionUser.id).then(c => { if (cancelled) c(); else close = c; });
     return () => { cancelled = true; off(); close?.(); if (timer) clearTimeout(timer); };
-  }, [active, sessionUser, load]);
+  }, [active, sessionUser, load, fetchOlder]);
 
   const ctx = useMemo(() => mappingContext(wallets, categories), [wallets, categories]);
   const huchas: Hucha[] = useMemo(() => wallets.map(toHucha).sort((a, b) => a.orden - b.orden), [wallets]);
@@ -165,20 +332,9 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
   }, [active, totals]);
 
   const loadOlderMovements = useCallback(async () => {
-    if (!active || older.status === 'loading' || older.status === 'loaded') return;
-    const gen = generation.current;
-    setOlder(state => ({ ...state, status: 'loading' }));
-    try {
-      const to = new Date(windowStart.getTime() - 86_400_000);
-      const items = await getAllPages<ApiTransaction>(`${F}/transactions`, { to: dayKey(to), per_page: 500 }, 200);
-      if (gen === generation.current) setOlder({ status: 'loaded', items });
-    } catch (error) {
-      if (gen !== generation.current) return;
-      console.error('Flowt API (movimientos antiguos):', error);
-      setOlder(state => ({ ...state, status: 'error' }));
-      showToast('No se pudieron cargar los movimientos antiguos.');
-    }
-  }, [active, older.status, windowStart, showToast]);
+    if (!active || olderStatusRef.current === 'loading' || olderStatusRef.current === 'loaded') return;
+    await fetchOlder();
+  }, [active, fetchOlder]);
 
   // ---------------------------------------------------------------------------
   // Helpers shared by the actions
@@ -253,6 +409,20 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
     if (hucha.es_suscripciones) { showToast('Esta cartera es gestionada automáticamente por tus suscripciones.'); return; }
     if (huchas.filter(h => h.activa !== false).length <= 1) { showToast('No puedes eliminar tu única cartera. Crea otra primero.'); return; }
 
+    if (deleteMode === 'debt') {
+      try {
+        requireActive();
+        if (!debtAssignedTo) throw new Error('Elige la cartera que se queda con la deuda.');
+        await closeWallet(hucha.id, { mode: 'debt', debt_assignee_wallet_id: debtAssignedTo });
+        showToast('Cartera eliminada y deuda transferida', 'success');
+        return;
+      } catch (error) {
+        console.error('Error al eliminar la cartera:', error);
+        showToast(errorMessage(error, 'Error al eliminar la cartera.'));
+        throw error;
+      }
+    }
+
     if (hucha.saldo_acumulado <= 0) {
       setConfirmModal({
         title: 'Eliminar Cartera',
@@ -273,12 +443,6 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
     if (!deleteMode) return;
     try {
       requireActive();
-      if (deleteMode === 'debt') {
-        if (!debtAssignedTo) { showToast('Elige la cartera que se queda con la deuda.'); return; }
-        await closeWallet(hucha.id, { mode: 'debt', debt_assignee_wallet_id: debtAssignedTo });
-        showToast('Cartera eliminada y deuda transferida', 'success');
-        return;
-      }
       // The split is computed here, exactly as Firestore did, and sent as the allocation.
       const remaining = huchas.filter(h => h.id !== hucha.id && h.activa !== false);
       const shares = deleteMode === 'auto' ? splitIncome(hucha.saldo_acumulado, remaining, { plain: true }).saldos : manualDistributions ?? {};
@@ -288,6 +452,7 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
     } catch (error) {
       console.error('Error al eliminar la cartera:', error);
       showToast(errorMessage(error, 'Error al eliminar la cartera.'));
+      throw error;
     }
   };
 
@@ -661,11 +826,24 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
         ...(bankId ? { financial_account_id: bankId } : {}),
         ...(movData.es_interno ? { is_internal: true } : {}),
       });
-      if (movData.ticket) await handleAttachTicket(data.id, movData.ticket);
+      if (movData.ticket) {
+        try {
+          await handleAttachTicket(data.id, movData.ticket);
+        } catch (attachError) {
+          console.error('Error al adjuntar el ticket al movimiento:', attachError);
+          const reason = errorMessage(attachError, 'No se pudo guardar el detalle del ticket.');
+          const msg = `El gasto se ha guardado, pero no se pudo añadir el detalle del ticket: ${reason}`;
+          showToast(msg);
+          throw new TicketAttachError(data.id, msg, { cause: attachError });
+        }
+      }
       showToast('Movimiento registrado correctamente', 'success');
     } catch (error) {
+      if (error instanceof TicketAttachError) throw error;
       console.error('Error al registrar el movimiento:', error);
-      showToast(errorMessage(error, 'Error al registrar el movimiento.'));
+      const msg = errorMessage(error, 'Error al registrar el movimiento.');
+      showToast(msg);
+      if (movData.ticket) throw new Error(msg);
     }
   };
 
@@ -704,6 +882,8 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
     chartMovements,
     chartMovementsLoading,
     huchasLoading,
+    resourceStates,
+    retryResources,
     olderMovements,
     olderMovementsLoading: older.status === 'loading',
     olderMovementsLoaded: older.status === 'loaded',

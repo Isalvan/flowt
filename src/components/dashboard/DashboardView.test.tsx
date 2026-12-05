@@ -263,6 +263,46 @@ describe("Dashboard period selector", () => {
     expect(loadOlderMovements).toHaveBeenCalledTimes(2);
   });
 
+  it("does not auto-retry older movements when already in error and retries only on user action", () => {
+    const loadOlderMovements = vi.fn().mockResolvedValue(undefined);
+    renderDashboard({ loadOlderMovements, olderMovementsError: true });
+    expect(loadOlderMovements).not.toHaveBeenCalled();
+    choosePeriod("Este mes");
+    choosePeriod("Histórico");
+    expect(loadOlderMovements).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows error notices with retry actions for failed wallets and subscriptions instead of empty states", () => {
+    const onRetryResources = vi.fn().mockResolvedValue(undefined);
+    renderDashboard({
+      huchas: [],
+      suscripciones: [],
+      resourceStates: {
+        wallets: "error",
+        categories: "ready",
+        recent: "ready",
+        summary: "error",
+        chart: "error",
+        subscriptions: "error",
+        mail: "ready",
+      },
+      onRetryResources,
+    });
+
+    expect(screen.queryByText("No tienes carteras activas")).not.toBeInTheDocument();
+    expect(screen.queryByText("No hay cargos próximos")).not.toBeInTheDocument();
+    const walletsError = screen.getByText("No se pudieron cargar tus carteras.").parentElement!;
+    const subsError = screen.getByText("No se pudieron cargar las suscripciones.").parentElement!;
+    const chartError = screen.getAllByText("No se pudieron cargar los movimientos.")[0].parentElement!;
+
+    fireEvent.click(within(walletsError).getByRole("button", { name: "Reintentar" }));
+    fireEvent.click(within(subsError).getByRole("button", { name: "Reintentar" }));
+    fireEvent.click(within(chartError).getByRole("button", { name: "Reintentar" }));
+    expect(onRetryResources).toHaveBeenCalledWith(["wallets"]);
+    expect(onRetryResources).toHaveBeenCalledWith(["subscriptions"]);
+    expect(onRetryResources).toHaveBeenCalledWith(["chart"]);
+  });
+
   it("starts with historical figures and chart data", async () => {
     renderDashboard();
     expect(screen.getByTestId("overview")).toHaveAttribute(

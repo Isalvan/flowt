@@ -8,6 +8,8 @@ import { prepareTicketImage } from '../../utils/ticketImage';
 import { findTicketMatch, normalizeTicketText, splitTicket, ticketMoney, ticketSummaryText } from '../../utils/ticketSplit';
 import { categoryOptions } from '../../utils/movementSuggestions';
 import { parseMovimientoDate } from '../../utils/periodStats';
+import { TicketAttachError } from '../../utils/ticketError';
+import { ApiError } from '../../api/client';
 
 export interface TicketExpenseInput {
   tipo: 'gasto';
@@ -81,6 +83,7 @@ export function TicketModal({ file, demo = false, uid, movimientos, huchas, onSa
   const [editingLine, setEditingLine] = useState<number | null>(null);
   const [ignoredMatch, setIgnoredMatch] = useState<string | null>(null);
   const [wallet, setWallet] = useState('efectivo_auto');
+  const [createdMovementId, setCreatedMovementId] = useState<string | null>(null);
   const [shareStatus, setShareStatus] = useState('');
   const example = demo || !hasTicketApi();
   const close = () => { if (!savingRef.current) onClose(); };
@@ -141,7 +144,7 @@ export function TicketModal({ file, demo = false, uid, movimientos, huchas, onSa
   const mismatch = ticket && Math.abs(Math.round(ticket.total * 100) - lineTotal) > 5;
   const splitting = step !== 'review';
   const stepIndex = STEPS.findIndex(s => s.id === step);
-  const saveLabel = saving ? 'Guardando…' : match ? 'Añadir el detalle a ese gasto' : 'Guardar gasto';
+  const saveLabel = saving ? 'Guardando…' : createdMovementId ? 'Reintentar detalle del ticket' : match ? 'Añadir el detalle a ese gasto' : 'Guardar gasto';
 
   const addPerson = (value: string) => {
     const clean = value.trim().slice(0, 40);
@@ -176,8 +179,9 @@ export function TicketModal({ file, demo = false, uid, movimientos, huchas, onSa
       lineas: ticket.lineas.map((l, i) => ({ d: l.descripcion.trim(), i: Math.round(l.importe * 100) / 100, ...(splitting && assignments[i]?.length ? { p: assignments[i] } : {}) })),
       ...(splitting ? { personas: shares } : {}),
     };
+    const targetId = createdMovementId ?? match?.id ?? null;
     try {
-      if (match) await onAttach(match.id, detail);
+      if (targetId) await onAttach(targetId, detail);
       else await onSave({
         tipo: 'gasto', concepto: detail.comercio, importe: Math.round(ticket.total * 100) / 100,
         fecha_operacion: ticket.fecha!, categoria: ticket.categoria_sugerida,
@@ -191,7 +195,8 @@ export function TicketModal({ file, demo = false, uid, movimientos, huchas, onSa
       }
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se ha podido guardar el gasto. Inténtalo de nuevo.');
+      if (e instanceof TicketAttachError) setCreatedMovementId(e.movementId);
+      setError(e instanceof ApiError ? e.userMessage : e instanceof Error ? e.message : 'No se ha podido guardar el gasto. Inténtalo de nuevo.');
     } finally { savingRef.current = false; setSaving(false); }
   };
   const share = async () => {
@@ -249,7 +254,7 @@ export function TicketModal({ file, demo = false, uid, movimientos, huchas, onSa
 
   const review = ticket && <div className="space-y-5">
     {example && <p className="text-xs text-ink-soft">Ticket de ejemplo · {demo ? 'modo demo' : 'lector sin configurar'}</p>}
-    {match && <div className="rounded-2xl bg-brand-tint p-4 text-sm text-ink">
+    {match && !createdMovementId && <div className="rounded-2xl bg-brand-tint p-4 text-sm text-ink">
       <p className="font-semibold">Ya está en Flowt</p>
       <p className="mt-1 text-ink-soft">{match.concepto} · {parseMovimientoDate(match.fecha_operacion)?.toLocaleDateString('es-ES')} · {ticketMoney(match.importe, ticket.moneda)}</p>
       <p className="mt-1 text-xs text-ink-soft">Se añadirá el detalle del ticket a ese gasto, sin duplicarlo.</p>
@@ -260,7 +265,7 @@ export function TicketModal({ file, demo = false, uid, movimientos, huchas, onSa
       <label className="min-w-0"><span className="field-label">Fecha</span><input className="field min-w-0 !px-2" type="date" required max={today()} value={ticket.fecha ?? ''} onChange={e => setTicket({ ...ticket, fecha: e.target.value })} /></label>
       <label className="min-w-0"><span className="field-label">Total ({ticket.moneda})</span><input className="field min-w-0 tabular-nums" type="number" inputMode="decimal" min="0.01" max="10000" step="0.01" required value={ticket.total} onChange={e => setTicket({ ...ticket, total: Number(e.target.value) })} /></label>
       <label className="col-span-2 min-w-0"><span className="field-label">Categoría</span><select className="field" value={ticket.categoria_sugerida} onChange={e => setTicket({ ...ticket, categoria_sugerida: e.target.value })}>{categoryOptions('gasto').map(c => <option value={c.id} key={c.id}>{c.label}</option>)}</select></label>
-      {!match && <label className="col-span-2 min-w-0"><span className="field-label">Pagado con</span><select className="field" value={wallet} onChange={e => setWallet(e.target.value)}>
+      {!match && !createdMovementId && <label className="col-span-2 min-w-0"><span className="field-label">Pagado con</span><select className="field" value={wallet} onChange={e => setWallet(e.target.value)}>
         <option value="efectivo_auto">Efectivo</option>
         {huchas.filter(h => h.activa !== false && !h.es_metalico && !h.es_interno).map(h => <option key={h.id} value={h.id}>{h.nombre}</option>)}
       </select><span className="field-hint block">Los pagos con tarjeta ya llegan solos por correo.</span></label>}

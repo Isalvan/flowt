@@ -103,6 +103,8 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
     chartMovements,
     chartMovementsLoading,
     huchasLoading,
+    resourceStates,
+    retryResources,
     olderMovements,
     olderMovementsLoading,
     olderMovementsLoaded,
@@ -634,6 +636,8 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
               olderMovementsLoaded={olderMovementsLoaded}
               olderMovementsError={olderMovementsError}
               loadOlderMovements={loadOlderMovements}
+              resourceStates={resourceStates}
+              onRetryResources={retryResources}
               huchas={huchas}
               suscripciones={suscripciones}
               balance={balance}
@@ -728,6 +732,8 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
                 countMovimientosWithoutBank={countMovimientosWithoutBank}
                 assignMovimientosWithoutBank={assignMovimientosWithoutBank}
                 chartMovements={chartMovements}
+                chartMovementsError={resourceStates?.chart === 'error'}
+                onRetryChartMovements={retryResources ? () => retryResources(['chart']) : undefined}
                 olderMovements={olderMovements}
                 olderMovementsLoading={olderMovementsLoading}
                 olderMovementsLoaded={olderMovementsLoaded}

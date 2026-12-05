@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BarChart3, CalendarClock, Check, ChevronDown, Coins, Dices, FileText, Fingerprint, Landmark, LineChart, Lock, Percent, PieChart, Plus, ScanLine, TrendingUp, Waypoints } from "lucide-react";
-import type { Hucha, Movimiento, Suscripcion } from "../../types";
+import type { Hucha, LoadableResource, Movimiento, ResourceLoadStates, Suscripcion } from "../../types";
 import { usePrivacy } from "../../context/PrivacyContext";
 import { groupMovementsByMonth, parseMovimientoDate } from "../../utils/periodStats";
 import { getNextSubscriptionChargeDate } from "../../utils/subscriptions";
@@ -63,6 +63,8 @@ interface DashboardViewProps {
   olderMovementsLoaded?: boolean;
   olderMovementsError?: boolean;
   loadOlderMovements?: () => Promise<void>;
+  resourceStates?: ResourceLoadStates;
+  onRetryResources?: (resources?: LoadableResource[]) => Promise<void>;
   huchas: Hucha[];
   suscripciones: Suscripcion[];
   balance: number;
@@ -156,14 +158,42 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
     };
   }, [periodOpen]);
   const { loadOlderMovements } = props;
+  const olderErrorRef = useRef(Boolean(props.olderMovementsError));
   useEffect(() => {
-    if (period === "historico" && !isLocked) void loadOlderMovements?.();
+    olderErrorRef.current = Boolean(props.olderMovementsError);
+  }, [props.olderMovementsError]);
+  useEffect(() => {
+    if (period === "historico" && !isLocked && !olderErrorRef.current) void loadOlderMovements?.();
   }, [period, isLocked, loadOlderMovements]);
-  const historicalError = !isLocked && period === "historico" && props.olderMovementsError;
-  const periodLoading = !isLocked && Boolean(props.chartMovementsLoading || (period === "historico" && !historicalError && (
+  const chartError = !isLocked && props.resourceStates?.chart === "error";
+  const historicalError = !isLocked && period === "historico" && Boolean(props.olderMovementsError);
+  const periodError = chartError || historicalError;
+  const periodLoading = !isLocked && !periodError && Boolean(props.chartMovementsLoading || (period === "historico" && (
     props.olderMovementsLoading || (loadOlderMovements && !props.olderMovementsLoaded)
   )));
-  const periodStatus = historicalError ? "error" : periodLoading ? "loading" : undefined;
+  const periodStatus = periodError ? "error" : periodLoading ? "loading" : undefined;
+  const periodErrorMessage = chartError
+    ? "No se pudieron cargar los movimientos."
+    : "No se pudieron cargar los movimientos históricos.";
+  const onRetryPeriod = periodError ? () => {
+    if (chartError) void props.onRetryResources?.(["chart"]);
+    if (historicalError) void loadOlderMovements?.();
+  } : undefined;
+  const summaryStatus = !isLocked && props.resourceStates
+    ? (props.resourceStates.summary === "ready" ? undefined : props.resourceStates.summary)
+    : undefined;
+  const onRetryBalance = summaryStatus === "error" && props.onRetryResources
+    ? () => void props.onRetryResources?.(["summary"])
+    : undefined;
+  const walletsStatus = !isLocked && props.resourceStates
+    ? (props.resourceStates.wallets === "ready" ? undefined : props.resourceStates.wallets)
+    : undefined;
+  const subscriptionsStatus = !isLocked && props.resourceStates
+    ? (props.resourceStates.subscriptions === "ready" ? undefined : props.resourceStates.subscriptions)
+    : undefined;
+  const recentStatus = !isLocked && props.resourceStates
+    ? (props.resourceStates.recent === "ready" ? undefined : props.resourceStates.recent)
+    : undefined;
   const filtered = useMemo(() => {
     if (period === "historico")
       return [...props.chartMovements, ...(props.olderMovements ?? [])].filter(cuentaEnEstadisticas);
@@ -363,6 +393,23 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
             </div>
           ))}
         </div>
+      ) : subscriptionsStatus === "error" ? (
+        <div role="alert" className="dashboard-empty">
+          <p>No se pudieron cargar las suscripciones.</p>
+          {props.onRetryResources && (
+            <button
+              type="button"
+              onClick={() => void props.onRetryResources?.(["subscriptions"])}
+              className="dashboard-secondary-button mt-2"
+            >
+              Reintentar
+            </button>
+          )}
+        </div>
+      ) : subscriptionsStatus === "loading" ? (
+        <div role="status" className="dashboard-empty">
+          <p>Cargando suscripciones…</p>
+        </div>
       ) : (
         <div className="dashboard-empty">
           <p>No hay cargos próximos</p>
@@ -392,6 +439,8 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
     onUnlink: props.onUnlink,
     onChangeHucha: props.onChangeHucha,
     onDeleteMovimiento: props.onDeleteMovimiento,
+    loadStatus: recentStatus,
+    onRetry: recentStatus === "error" && props.onRetryResources ? () => void props.onRetryResources?.(["recent"]) : undefined,
   };
 
   const rentaCard = (
@@ -453,6 +502,7 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
                     onClick={() => {
                       setPeriod(value);
                       setPeriodOpen(false);
+                      if (value === "historico" && props.olderMovementsError && !isLocked) void loadOlderMovements?.();
                     }}
                     className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition-colors hover:bg-surface-2 ${period === value ? "text-brand-ink" : "text-ink"}`}
                   >
@@ -478,11 +528,15 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
       <div className="rise" style={step(1)}>
         <FinancialOverview
           balance={props.balance}
+          balanceStatus={summaryStatus}
+          onRetryBalance={onRetryBalance}
           featured={featuredWallet ? { nombre: featuredWallet.nombre, saldo: featuredWallet.saldo_acumulado, accent: walletAccent(featuredIndex).fill } : undefined}
           ingresos={ingresos}
           gastos={gastos}
           periodLabel={periodLabel}
           periodStatus={periodStatus}
+          periodErrorMessage={periodErrorMessage}
+          onRetryPeriod={onRetryPeriod}
           trend={trend}
         />
       </div>
@@ -503,9 +557,17 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
           <div className="min-w-0">
             <h3 className="dashboard-heading">Mis carteras</h3>
             <p className="dashboard-subtitle">
-              {wallets.length} {wallets.length === 1 ? "activa" : "activas"}
-              {!isLocked && walletsTotal > 0 && (
-                <> · {formatCurrency(walletsTotal)} repartidos</>
+              {walletsStatus === "error" ? (
+                "No disponibles"
+              ) : walletsStatus === "loading" ? (
+                "Cargando…"
+              ) : (
+                <>
+                  {wallets.length} {wallets.length === 1 ? "activa" : "activas"}
+                  {!isLocked && walletsTotal > 0 && (
+                    <> · {formatCurrency(walletsTotal)} repartidos</>
+                  )}
+                </>
               )}
             </p>
           </div>
@@ -572,6 +634,23 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
                 Nueva cartera
               </button>
             </>
+          ) : walletsStatus === "error" ? (
+            <div role="alert" className="dashboard-empty w-full py-6 sm:col-span-2 lg:col-span-3 xl:col-span-full">
+              <p>No se pudieron cargar tus carteras.</p>
+              {props.onRetryResources && (
+                <button
+                  type="button"
+                  onClick={() => void props.onRetryResources?.(["wallets"])}
+                  className="dashboard-secondary-button mt-2"
+                >
+                  Reintentar
+                </button>
+              )}
+            </div>
+          ) : walletsStatus === "loading" ? (
+            <div role="status" className="dashboard-empty w-full py-6 sm:col-span-2 lg:col-span-3 xl:col-span-full">
+              <p>Cargando carteras…</p>
+            </div>
           ) : (
             <div className="dashboard-empty w-full py-6 sm:col-span-2 lg:col-span-3 xl:col-span-full">
               <EmptyIllustration />
@@ -627,6 +706,8 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
                       suscripciones={props.suscripciones}
                       allMovimientos={filtered}
                       periodStatus={periodStatus}
+                      periodErrorMessage={periodErrorMessage}
+                      onRetry={onRetryPeriod}
                     />
                   ),
                 },
@@ -635,14 +716,14 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
                   title: "Gasto por categorías",
                   short: "Categorías",
                   icon: PieChart,
-                  content: <CategoryBreakdown allMovimientos={filtered} periodLabel={periodLabel} periodStatus={periodStatus} />,
+                  content: <CategoryBreakdown allMovimientos={filtered} periodLabel={periodLabel} periodStatus={periodStatus} periodErrorMessage={periodErrorMessage} onRetry={onRetryPeriod} />,
                 },
                 {
                   id: "flujo",
                   title: "A dónde va tu dinero",
                   short: "A dónde va",
                   icon: Waypoints,
-                  content: <MoneyFlowCard allMovimientos={filtered} periodLabel={periodLabel} periodStatus={periodStatus} />,
+                  content: <MoneyFlowCard allMovimientos={filtered} periodLabel={periodLabel} periodStatus={periodStatus} periodErrorMessage={periodErrorMessage} onRetry={onRetryPeriod} />,
                 },
                 {
                   id: "proyeccion",
@@ -719,11 +800,15 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
               suscripciones={props.suscripciones}
               allMovimientos={filtered}
               periodStatus={periodStatus}
+              periodErrorMessage={periodErrorMessage}
+              onRetry={onRetryPeriod}
             />
             <CategoryBreakdown
               allMovimientos={filtered}
               periodLabel={periodLabel}
               periodStatus={periodStatus}
+              periodErrorMessage={periodErrorMessage}
+              onRetry={onRetryPeriod}
             />
           </div>
           {/* On a phone, what you check most often comes before the charts. */}
@@ -735,7 +820,7 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
         </div>
 
         <div className="rise" style={step(4)}>
-          <MoneyFlowCard allMovimientos={filtered} periodLabel={periodLabel} periodStatus={periodStatus} />
+          <MoneyFlowCard allMovimientos={filtered} periodLabel={periodLabel} periodStatus={periodStatus} periodErrorMessage={periodErrorMessage} onRetry={onRetryPeriod} />
         </div>
 
         <div className="rise empty:hidden" style={step(4)}>

@@ -19,7 +19,7 @@ import {
   type Transaction,
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import { type Movimiento, type Hucha, type Suscripcion, type PendingEmail, type CorreoHistorico, type RentaTipo } from '../types';
+import { type Movimiento, type Hucha, type Suscripcion, type PendingEmail, type CorreoHistorico, type RentaTipo, type LoadableResource, type ResourceLoadStates } from '../types';
 import { usePrivacy } from '../context/PrivacyContext';
 import { crearRetiradaEfectivo, cuentaEnEstadisticas } from '../utils/movements';
 import { parseMovimientoDate } from '../utils/periodStats';
@@ -1466,6 +1466,8 @@ export const useFirestoreFinanceData = (forceDemo = false) => {
     chartMovements,
     chartMovementsLoading,
     huchasLoading,
+    resourceStates: undefined as ResourceLoadStates | undefined,
+    retryResources: undefined as ((resources?: LoadableResource[]) => Promise<void>) | undefined,
     olderMovements,
     olderMovementsLoading,
     olderMovementsLoaded,

@@ -23,6 +23,8 @@ interface AnalyticsSectionProps {
   suscripciones: Suscripcion[];
   allMovimientos: Movimiento[];
   periodStatus?: "loading" | "error";
+  periodErrorMessage?: string;
+  onRetry?: () => void;
 }
 const toNumericValue = (value: TooltipValueType | undefined): number => {
   if (typeof value === "number") return value;
@@ -37,6 +39,8 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
   chartData,
   allMovimientos,
   periodStatus,
+  periodErrorMessage,
+  onRetry,
 }) => {
   const [chartType, setChartType] = useState<"area" | "bar" | "clock">("area");
   const isClock = chartType === "clock";
@@ -116,7 +120,12 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
           </div>
         ) : periodStatus ? (
           <div className="dashboard-empty h-full" aria-busy={periodStatus === "loading"}>
-            <p>{periodStatus === "error" ? "No se pudieron cargar los movimientos históricos." : "Cargando movimientos…"}</p>
+            <p>{periodStatus === "error" ? (periodErrorMessage ?? "No se pudieron cargar los movimientos históricos.") : "Cargando movimientos…"}</p>
+            {periodStatus === "error" && onRetry && (
+              <button type="button" onClick={onRetry} className="dashboard-secondary-button mt-2">
+                Reintentar
+              </button>
+            )}
           </div>
         ) : isClock ? (
           <SpendingClockView movimientos={allMovimientos} />
