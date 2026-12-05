@@ -33,5 +33,8 @@ export function resolveDataBackend(
 export const DATA_BACKEND: DataBackend = resolveDataBackend();
 export const isApiBackend = DATA_BACKEND === 'api';
 
-/** Aether Hub of each mode: with aether-backend, the VPS one (same session); with Firebase, the usual one. */
-export const AETHER_HUB_URL = isApiBackend ? 'https://aetherhub.es' : 'https://aether-hub-1234.web.app';
+/**
+ * Aether Hub link from the build (VITE_AETHER_HUB_URL). In API mode the backend's catalog
+ * (application `aether-hub`) wins once there is a session; see useApiSession().hubUrl.
+ */
+export const BUILD_HUB_URL: string | null = (import.meta.env.VITE_AETHER_HUB_URL ?? '').trim() || null;

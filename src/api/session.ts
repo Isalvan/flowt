@@ -14,9 +14,11 @@ export interface ApiSessionState {
   user: ApiUser | null;
   /** Why the last sign-in failed, in Spanish, for the login screen. */
   error: string | null;
+  /** Aether Hub address from the backend catalog (application `aether-hub`), if it has one. */
+  hubUrl: string | null;
 }
 
-let state: ApiSessionState = { status: 'loading', user: null, error: null };
+let state: ApiSessionState = { status: 'loading', user: null, error: null, hubUrl: null };
 const listeners = new Set<() => void>();
 
 const set = (next: Partial<ApiSessionState>) => {
@@ -36,6 +38,8 @@ export const useApiSession = (): ApiSessionState => useSyncExternalStore(subscri
 /** Flowt has to be available to the account and activated; activate it once if it is only available. */
 async function ensureFlowtActive(): Promise<boolean> {
   const { data } = await api.get<{ data: (ApiApplication & { activated?: boolean })[] }>('/api/v1/applications');
+  const hub = data.find(app => app.key === 'aether-hub');
+  set({ hubUrl: typeof hub?.frontend_url === 'string' && hub.frontend_url ? hub.frontend_url : null });
   const flowt = data.find(app => app.key === 'flowt');
   if (!flowt) return false;
   if (flowt.activated) return true;
@@ -211,6 +215,6 @@ export function resetApiSessionForTests(next: Partial<ApiSessionState> = {}): vo
   started = false;
   loading = null;
   reauthResult = null;
-  state = { status: 'loading', user: null, error: null, ...next };
+  state = { status: 'loading', user: null, error: null, ...next, hubUrl: next.hubUrl ?? null };
   listeners.forEach(listener => listener());
 }
