@@ -32,10 +32,13 @@ export class ApiError extends Error {
   }
 }
 
-export const readXsrfCookie = (cookies: string = typeof document === 'undefined' ? '' : document.cookie): string | null => {
-  const match = cookies.split(/;\s*/).find(part => part.startsWith('XSRF-TOKEN='));
+/** Nombre de la cookie CSRF del backend (SESSION_XSRF_COOKIE): el sandbox usa otro para no pisar la de prod en .aetherhub.es. */
+export const XSRF_COOKIE_NAME = import.meta.env.VITE_XSRF_COOKIE_NAME || 'XSRF-TOKEN';
+
+export const readXsrfCookie = (cookies: string = typeof document === 'undefined' ? '' : document.cookie, name: string = XSRF_COOKIE_NAME): string | null => {
+  const match = cookies.split(/;\s*/).find(part => part.startsWith(`${name}=`));
   if (!match) return null;
-  try { return decodeURIComponent(match.slice('XSRF-TOKEN='.length)); }
+  try { return decodeURIComponent(match.slice(name.length + 1)); }
   catch { return null; }
 };
 

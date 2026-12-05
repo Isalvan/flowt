@@ -20,6 +20,10 @@ describe('API client', () => {
     expect(readXsrfCookie('a=1')).toBeNull();
   });
 
+  it('reads a CSRF cookie with a custom name and ignores the default one', () => {
+    expect(readXsrfCookie('XSRF-TOKEN=prod; AETHER-SANDBOX-XSRF=sand%3D', 'AETHER-SANDBOX-XSRF')).toBe('sand=');
+  });
+
   it('builds query strings without empty values', () => {
     expect(buildUrl('/api/v1/flowt/transactions', { per_page: 10, from: undefined, search: '', kind: 'income' }))
       .toBe('/api/v1/flowt/transactions?per_page=10&kind=income');
