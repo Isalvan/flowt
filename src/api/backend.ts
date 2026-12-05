@@ -32,3 +32,6 @@ export function resolveDataBackend(
 
 export const DATA_BACKEND: DataBackend = resolveDataBackend();
 export const isApiBackend = DATA_BACKEND === 'api';
+
+/** Aether Hub of each mode: with aether-backend, the VPS one (same session); with Firebase, the usual one. */
+export const AETHER_HUB_URL = isApiBackend ? 'https://aetherhub.es' : 'https://aether-hub-1234.web.app';
