@@ -39,6 +39,21 @@ describe('CorreosBancoView', () => {
     await waitFor(() => expect(input).toHaveValue(''));
   });
 
+  it('offers Flash Lite in the model selector and keeps an unknown model as custom', async () => {
+    http.get.mockResolvedValue({ ...settings(), connection: null });
+    http.put.mockResolvedValue(settings({ model: 'gemini-3.5-flash-lite' }));
+    render(<CorreosBancoView userId="u1" />);
+    const select = await screen.findByLabelText('Modelo de Gemini');
+    await waitFor(() => expect(select).toHaveValue('gemini-3.5-flash'));
+    fireEvent.change(select, { target: { value: 'gemini-3.5-flash-lite' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(http.put.mock.calls[0][1].model).toBe('gemini-3.5-flash-lite'));
+    cleanup();
+    http.get.mockResolvedValue({ ...settings({ model: 'gemini-9-pro' }), connection: null });
+    render(<CorreosBancoView userId="u1" />);
+    expect(await screen.findByLabelText('Nombre del modelo')).toHaveValue('gemini-9-pro');
+  });
+
   it('starts the Google consent from the backend URL', async () => {
     http.get.mockResolvedValue({ ...settings(), connection: null });
     http.post.mockResolvedValue({ data: { url: 'https://accounts.google.com/o/oauth2/auth?x=1' } });

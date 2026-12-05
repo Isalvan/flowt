@@ -5,6 +5,13 @@ import { clearGmailReturn, gmailReturnResult, mailSettingsAvailable } from '../.
 import { ApiError, api } from '../../api/client';
 
 /** What the backend returns for GET /api/v1/flowt/mail/settings. */
+/** Gemini models offered in the selector; anything else goes through "Otro modelo". */
+const GEMINI_MODELS = [
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (recomendado)' },
+  { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
+];
+const CUSTOM_MODEL = '__custom__';
+
 interface MailSettings {
   has_gemini_api_key: boolean;
   model: string;
@@ -206,8 +213,19 @@ export function CorreosBancoView({ userId, demo = false }: { userId?: string; de
 
         <div>
           <label htmlFor="mail-model" className="dashboard-label">Modelo de Gemini</label>
-          <p className="mt-1 text-xs text-ink-soft">Déjalo como está salvo que quieras otro modelo de Gemini.</p>
-          <input id="mail-model" spellCheck={false} value={model} onChange={event => setModel(event.target.value)} className="field mt-2 w-full font-mono text-sm" />
+          <p className="mt-1 text-xs text-ink-soft">Se usa para leer los correos y escanear tickets. Flash Lite tiene más peticiones gratis al día.</p>
+          <select
+            id="mail-model"
+            value={GEMINI_MODELS.some(option => option.id === model) ? model : CUSTOM_MODEL}
+            onChange={event => setModel(event.target.value === CUSTOM_MODEL ? '' : event.target.value)}
+            className="field mt-2 w-full"
+          >
+            {GEMINI_MODELS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            <option value={CUSTOM_MODEL}>Otro modelo…</option>
+          </select>
+          {!GEMINI_MODELS.some(option => option.id === model) && (
+            <input aria-label="Nombre del modelo" placeholder="gemini-…" spellCheck={false} value={model} onChange={event => setModel(event.target.value)} className="field mt-2 w-full font-mono text-sm" />
+          )}
         </div>
 
         <label className="flex items-center gap-3 text-sm font-semibold text-ink">
