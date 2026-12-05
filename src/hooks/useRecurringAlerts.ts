@@ -2,6 +2,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { Movimiento, Suscripcion } from '../types';
 import { detectNewSubscriptions, detectPriceChanges } from '../utils/recurringCharges';
 import { isApiBackend } from '../api/backend';
+import { useApiSession } from '../api/session';
 import { migrateRecurringDismissals } from '../api/recurringDismissals';
 
 const volatileDismissals = new Map<string, string>();
@@ -28,13 +29,17 @@ const parse = (raw: string): string[] => {
 export function useRecurringAlerts(movimientos: Movimiento[], suscripciones: Suscripcion[], userId: string) {
   const key = `flowt:recurring-dismissed:${userId}`;
   const snapshot = useSyncExternalStore(subscribe, () => read(key), () => '[]');
-  // API mode: bring over what was dismissed with the Firebase account in this browser (once).
+  const apiSession = useApiSession();
+  const linkedFirebaseUid = isApiBackend && apiSession.status === 'signed-in' && apiSession.user?.id === userId
+    ? apiSession.user.firebase_uid ?? null
+    : null;
+  // API mode: bring over what was dismissed with the linked Firebase account in this browser (once).
   useEffect(() => {
-    if (!isApiBackend || !userId) return;
-    migrateRecurringDismissals(userId)
+    if (!isApiBackend || !userId || !linkedFirebaseUid) return;
+    migrateRecurringDismissals(userId, linkedFirebaseUid)
       .then(changed => { if (changed) window.dispatchEvent(new Event(eventName)); })
       .catch(() => { /* Retried next time: nothing is marked as migrated on failure. */ });
-  }, [userId]);
+  }, [userId, linkedFirebaseUid]);
   const detected = useMemo(() => ({
     candidates: detectNewSubscriptions(movimientos, suscripciones),
     priceChanges: detectPriceChanges(movimientos, suscripciones),

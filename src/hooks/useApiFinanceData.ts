@@ -15,7 +15,7 @@ import type { Hucha, Movimiento, Suscripcion, PendingEmail, CorreoHistorico, Ren
 import { usePrivacy } from '../context/PrivacyContext';
 import { usePreferences } from '../context/PreferencesContext';
 import { api, ApiError, getAllPages, type Paginated } from '../api/client';
-import { useApiSession, startApiSession } from '../api/session';
+import { getApiSession, useApiSession, startApiSession } from '../api/session';
 import { affects, connectRealtime, onResourceChanged } from '../api/realtime';
 import type { ApiBank, ApiBankEmail, ApiCategory, ApiSubscription, ApiTransaction, ApiWallet } from '../api/types';
 import { fromMinor, toMinor } from '../api/money';
@@ -55,6 +55,7 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
   const session = useApiSession();
   const signedIn = enabled && session.status === 'signed-in' && session.user !== null;
   const sessionUser = session.user;
+  const sessionUserId = signedIn && sessionUser ? sessionUser.id : null;
   const user = useMemo(() => (signedIn && sessionUser ? asUser(sessionUser) : null), [signedIn, sessionUser]);
   const active = signedIn && !isLocked;
 
@@ -76,12 +77,17 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
 
   useEffect(() => { if (enabled) startApiSession(); }, [enabled]);
 
-  // Each load carries the session generation; answers from a previous session are dropped.
+  // Each load carries the session generation and user id; answers from a previous session are dropped.
   const generation = useRef(0);
+  const lastUserId = useRef<string | null>(null);
   const banksCache = useRef<ApiBank[] | null>(null);
   const load = useCallback(async (resources: Resource[]) => {
     const gen = generation.current;
-    const keep = () => gen === generation.current;
+    const expectedUserId = sessionUserId;
+    const keep = () => gen === generation.current
+      && expectedUserId !== null
+      && getApiSession().status === 'signed-in'
+      && getApiSession().user?.id === expectedUserId;
     const tasks: Promise<unknown>[] = [];
     const run = <T,>(promise: Promise<T>, apply: (value: T) => void, after?: () => void) => tasks.push(promise
       .then(value => { if (keep()) apply(value); })
@@ -108,26 +114,29 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
       run(api.get<Paginated<ApiBankEmail>>(`${F}/mail/emails`, { status: 'processed', per_page: 50 }), r => setHistory(r.data));
     }
     await Promise.all(tasks);
-  }, [windowStart]);
+  }, [windowStart, sessionUserId]);
 
   useEffect(() => {
     generation.current += 1;
+    const userChanged = lastUserId.current !== sessionUserId;
+    lastUserId.current = sessionUserId;
+    if (!active || userChanged) banksCache.current = null;
     /* eslint-disable react-hooks/set-state-in-effect -- the API is the external source being synchronised. */
     setChartLoading(true);
     setWalletsLoading(true);
     setOlder({ status: 'idle', items: [] });
-    if (!active) {
-      // Locked or signed out: nothing financial stays in memory.
+    if (!active || userChanged) {
+      // Locked, signed out, or switched account: nothing financial from a previous session stays in memory.
       setWallets([]); setCategories([]); setRecent([]); setChart([]); setSubscriptions([]); setPending([]); setHistory([]); setTotals(null);
-      return;
     }
+    if (!active) return;
     /* eslint-enable react-hooks/set-state-in-effect */
     void load(ALL);
-  }, [active, load]);
+  }, [active, sessionUserId, load]);
 
   // Websocket notices, focus and our own writes: refetch only what changed.
   useEffect(() => {
-    if (!active || !sessionUser) return;
+    if (!active || !sessionUserId) return;
     let queued = new Set<Resource>();
     let timer: ReturnType<typeof setTimeout> | null = null;
     const off = onResourceChanged(event => {
@@ -138,13 +147,19 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
       if (affects(event, 'bank_emails')) queued.add('mail');
       if (affects(event, 'banks')) queued.add('banks');
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => { const next = [...queued]; queued = new Set(); void load(next); }, 150);
+      timer = setTimeout(() => {
+        const next = [...queued];
+        queued = new Set();
+        if (getApiSession().status === 'signed-in' && getApiSession().user?.id === sessionUserId) {
+          void load(next);
+        }
+      }, 150);
     });
     let close: (() => void) | null = null;
     let cancelled = false;
-    void connectRealtime(sessionUser.id).then(c => { if (cancelled) c(); else close = c; });
+    void connectRealtime(sessionUserId).then(c => { if (cancelled) c(); else close = c; });
     return () => { cancelled = true; off(); close?.(); if (timer) clearTimeout(timer); };
-  }, [active, sessionUser, load]);
+  }, [active, sessionUserId, load]);
 
   const ctx = useMemo(() => mappingContext(wallets, categories), [wallets, categories]);
   const huchas: Hucha[] = useMemo(() => wallets.map(toHucha).sort((a, b) => a.orden - b.orden), [wallets]);
@@ -167,18 +182,23 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
   const loadOlderMovements = useCallback(async () => {
     if (!active || older.status === 'loading' || older.status === 'loaded') return;
     const gen = generation.current;
+    const expectedUserId = sessionUserId;
+    const keep = () => gen === generation.current
+      && expectedUserId !== null
+      && getApiSession().status === 'signed-in'
+      && getApiSession().user?.id === expectedUserId;
     setOlder(state => ({ ...state, status: 'loading' }));
     try {
       const to = new Date(windowStart.getTime() - 86_400_000);
       const items = await getAllPages<ApiTransaction>(`${F}/transactions`, { to: dayKey(to), per_page: 500 }, 200);
-      if (gen === generation.current) setOlder({ status: 'loaded', items });
+      if (keep()) setOlder({ status: 'loaded', items });
     } catch (error) {
-      if (gen !== generation.current) return;
+      if (!keep()) return;
       console.error('Flowt API (movimientos antiguos):', error);
       setOlder(state => ({ ...state, status: 'error' }));
       showToast('No se pudieron cargar los movimientos antiguos.');
     }
-  }, [active, older.status, windowStart, showToast]);
+  }, [active, older.status, windowStart, sessionUserId, showToast]);
 
   // ---------------------------------------------------------------------------
   // Helpers shared by the actions

@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { authorizeChannel } from './realtime';
+import { ALL_FLOWT, authorizeChannel, connectRealtime, onResourceChanged } from './realtime';
+import { getApiSession, resetApiSessionForTests } from './session';
+import type { ApiUser } from './types';
+
+const user = (id: string): ApiUser => ({
+  id, name: `Usuario ${id}`, email: `${id}@example.com`, status: 'active', role: 'user',
+  has_password: true, google_linked: false,
+  preferences: { locale: 'es', timezone: 'Europe/Madrid', theme: 'system' },
+});
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const authCalls = (mock: ReturnType<typeof vi.fn>) => mock.mock.calls.filter(([url]) => String(url).endsWith('/broadcasting/auth'));
@@ -11,6 +19,7 @@ beforeEach(() => {
   document.cookie = 'XSRF-TOKEN=abc%3D%3D; path=/';
 });
 afterEach(() => {
+  resetApiSessionForTests();
   vi.unstubAllGlobals();
   document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
 });
@@ -42,5 +51,41 @@ describe('authorizeChannel (Reverb)', () => {
     await authorizeChannel({ socketId: '1.2', channelName: 'private-users.7' }, callback);
     expect(callback).toHaveBeenCalledWith(expect.any(Error), null);
     expect(authCalls(fetchMock)).toHaveLength(1);
+  });
+});
+
+describe('connectRealtime focus revalidation', () => {
+  it('revalida /auth/me antes de recargar al volver el foco y evita recargar si cambió la cuenta', async () => {
+    const userA = user('user-a');
+    const userB = user('user-b');
+    let activeUser = userA;
+
+    fetchMock.mockImplementation((url: string) => {
+      const path = String(url).split('?')[0];
+      if (path === '/api/v1/auth/me') return Promise.resolve(json(200, { user: activeUser }));
+      if (path === '/api/v1/applications') return Promise.resolve(json(200, { data: [{ key: 'flowt', activated: true }] }));
+      return Promise.resolve(json(404, {}));
+    });
+
+    resetApiSessionForTests({ status: 'signed-in', user: userA });
+    const changed = vi.fn();
+    const off = onResourceChanged(changed);
+    const close = await connectRealtime(userA.id);
+    try {
+      // Mismo usuario: tras confirmar /auth/me, emite la recarga.
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(ALL_FLOWT));
+
+      changed.mockClear();
+      activeUser = userB;
+      // Otra cuenta en la cookie: revalida /auth/me, reinicia la sesión a B y NO recarga como A.
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(getApiSession().user?.id).toBe('user-b'));
+      expect(changed).not.toHaveBeenCalled();
+      expect(getApiSession().epoch).toBe(1);
+    } finally {
+      off();
+      close();
+    }
   });
 });

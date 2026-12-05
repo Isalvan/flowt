@@ -178,15 +178,28 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
     // Clean sessionStorage when no user, handled in auth observer
 
     if (isApiBackend) {
-      return watchApiUser(async (uid) => {
+      let settingsVersion = 0;
+      let disposed = false;
+      const unsub = watchApiUser(async (uid) => {
+        const version = ++settingsVersion;
         requestVersion.current += 1;
         verifiedPin.current = null;
+        automaticAttempted.current = false;
+        unlocked.current = false;
+        setIsLocked(true);
+        setHasPin(false);
+        setIsPinModalOpen(false);
+        setPinCallback(null);
+        setTempNewPin('');
+        setRecoveryError(null);
         setMemoryPin(null);
         setMemorySalt(null);
         setUserId(uid);
-        if (!uid) { setHasPin(false); setIsLocked(true); return; }
+        if (!uid) return;
+        const stale = () => disposed || version !== settingsVersion;
         try {
           const { data } = await api.get<{ data: ApiSettings }>('/api/v1/flowt/settings');
+          if (stale()) return;
           setHasPin(data.has_pin);
           const reauth = takeGoogleReauthResult();
           if (reauth?.ok) {
@@ -194,14 +207,17 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
             try {
               await api.delete('/api/v1/flowt/settings/pin');
             } catch (e) {
+              if (stale()) return;
               console.error('Error resetting PIN:', e);
               setRecoveryError('No se pudo verificar la identidad.');
               setPinModalMode('enter');
               setIsPinModalOpen(true);
               return;
             }
+            if (stale()) return;
             biometrics.disableBiometric(uid);
             setHasPin(false);
+            unlocked.current = true;
             setIsLocked(false);
             setPinModalMode('create');
             setTempNewPin('');
@@ -213,10 +229,12 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
             setIsPinModalOpen(true);
           }
         } catch (e) {
+          if (stale()) return;
           console.error('Error fetching PIN settings', e);
           setHasPin(false);
         }
       });
+      return () => { disposed = true; settingsVersion += 1; unsub(); };
     }
 
     const unsub = onAuthStateChanged(auth, async (user) => {
@@ -413,6 +431,7 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const verifyAndUnlock = useCallback(async (pin: string): Promise<boolean> => {
     setRecoveryError(null);
     if (isApiBackend) {
+      const version = requestVersion.current;
       try {
         await api.post('/api/v1/flowt/settings/pin/verify', { pin });
       } catch (error) {
@@ -420,6 +439,7 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (error instanceof ApiError && (error.status === 422 || error.status === 423 || error.status === 409)) return false;
         throw error;
       }
+      if (version !== requestVersion.current) return false;
       verifiedPin.current = pin;
       setIsLocked(false);
       unlocked.current = true;

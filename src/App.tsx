@@ -44,6 +44,7 @@ import { BanksProvider } from './context/BanksContext';
 import { ApiBanksProvider } from './context/api/ApiBanksProvider';
 import { ApiCategoriesProvider } from './context/api/ApiCategoriesProvider';
 import { isApiBackend } from './api/backend';
+import { ApiError } from './api/client';
 import { gmailReturnResult } from './utils/mailSettings';
 import { loginWithPassword, logoutApi, startGoogleLogin, useApiSession } from './api/session';
 // The app always starts locked, so the PIN modal is on the critical path: keep it in the entry chunk.
@@ -273,6 +274,8 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
     }
   };
 
+  const logoutInFlight = useRef(false);
+
   const handleLogout = async () => {
     // The demo has no Firebase session: leaving it means going back to the sign-in screen.
     if (forceDemo) {
@@ -280,14 +283,32 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
       setForceDemo(false);
       return;
     }
+    if (isApiBackend) {
+      if (logoutInFlight.current) return;
+      logoutInFlight.current = true;
+      try {
+        // Drop this phone's push token while the session can still delete it.
+        if (isNativeApp()) await import('./native/push').then(m => m.disablePush()).catch(() => undefined);
+        await logoutApi();
+        setConfirmModal(null);
+        showToast('Sesión cerrada', 'success');
+      } catch (error) {
+        console.error('Logout failed:', error);
+        const reason = error instanceof ApiError ? error.userMessage : 'No se pudo conectar con el servidor.';
+        setConfirmModal({
+          title: 'No se pudo cerrar sesión',
+          message: `${reason} Tu sesión sigue abierta en este navegador. Inténtalo de nuevo.`,
+          confirmLabel: 'Reintentar',
+          onConfirm: () => { void handleLogout(); },
+        });
+      } finally {
+        logoutInFlight.current = false;
+      }
+      return;
+    }
     try {
       // Drop this phone's push token while the session can still delete it.
       if (isNativeApp()) await import('./native/push').then(m => m.disablePush()).catch(() => undefined);
-      if (isApiBackend) {
-        await logoutApi();
-        showToast('Sesión cerrada', 'success');
-        return;
-      }
       await signOut(auth);
       await signOutOfGoogle();
       showToast('Sesión cerrada', 'success');
@@ -485,7 +506,23 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
 
   // An assistant sent the user here to approve its access; no financial data is shown.
   if ((isFirebaseConfigured || isApiBackend) && user && window.location.pathname.replace(/\/$/, '') === CONNECT_PATH) {
-    return <ConnectConsent email={user.email} onLogout={handleLogout} />;
+    return (
+      <>
+        <ConnectConsent email={user.email} onLogout={handleLogout} />
+        {confirmModal && (
+          <React.Suspense fallback={null}>
+            <ConfirmModal
+              isOpen={true}
+              title={confirmModal.title}
+              message={confirmModal.message}
+              confirmText={confirmModal.confirmLabel}
+              onConfirm={confirmModal.onConfirm}
+              onClose={() => setConfirmModal(null)}
+            />
+          </React.Suspense>
+        )}
+      </>
+    );
   }
 
   const firstName = !isLocked ? user?.displayName?.trim().split(/\s+/)[0] : undefined;
@@ -1017,11 +1054,13 @@ const DataProviders: React.FC<{ forceDemo: boolean; children: React.ReactNode }>
 
 const App: React.FC = () => {
   const [forceDemo, setForceDemo] = useState(false);
+  const apiSession = useApiSession();
+  const contentKey = isApiBackend && !forceDemo ? apiSession.epoch : 0;
   return (
     <PrivacyProvider>
       <PreferencesProvider forceDemo={forceDemo}>
         <DataProviders forceDemo={forceDemo}>
-          <AppContent forceDemo={forceDemo} setForceDemo={setForceDemo} />
+          <AppContent key={contentKey} forceDemo={forceDemo} setForceDemo={setForceDemo} />
         </DataProviders>
       </PreferencesProvider>
     </PrivacyProvider>

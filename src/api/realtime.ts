@@ -4,6 +4,7 @@
  * REST API; notices never carry amounts or concepts.
  */
 import { API_BASE_URL, onApiWrite, readXsrfCookie, ensureCsrfCookie } from './client';
+import { isApiSessionActive, revalidateApiSession } from './session';
 import type { ResourceChangedEvent } from './types';
 
 type ChannelAuthCallback = (error: Error | null, data: { auth: string; channel_data?: string } | null) => void;
@@ -18,7 +19,15 @@ export async function authorizeChannel({ socketId, channelName }: { socketId: st
       headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': readXsrfCookie() ?? '' },
       body: JSON.stringify({ socket_id: socketId, channel_name: channelName }),
     });
-    if (response.status === 419 && !retried) return authorizeChannel({ socketId, channelName }, callback, true);
+    if (response.status === 419 && !retried) {
+      if (isApiSessionActive() && (await revalidateApiSession({ fromAuthError: true })) !== 'same') {
+        throw new Error(`No se pudo autorizar el canal (${response.status}).`);
+      }
+      return authorizeChannel({ socketId, channelName }, callback, true);
+    }
+    if ((response.status === 401 || response.status === 419) && isApiSessionActive()) {
+      void revalidateApiSession({ fromAuthError: true });
+    }
     if (!response.ok) throw new Error(`No se pudo autorizar el canal (${response.status}).`);
     callback(null, await response.json());
   } catch (error) {
@@ -56,8 +65,14 @@ let disconnect: (() => void) | null = null;
 export async function connectRealtime(userId: string): Promise<() => void> {
   disconnect?.();
   let closed = false;
-  const offWrite = onApiWrite(() => emitResourceChanged(ALL_FLOWT));
-  const onFocus = () => emitResourceChanged(ALL_FLOWT);
+  const offWrite = onApiWrite(path => {
+    if (!path.startsWith('/api/v1/auth/')) emitResourceChanged(ALL_FLOWT);
+  });
+  const onFocus = () => {
+    void revalidateApiSession().then(result => {
+      if (!closed && result === 'same') emitResourceChanged(ALL_FLOWT);
+    });
+  };
   window.addEventListener('focus', onFocus);
   let leave: () => void = () => {};
 

@@ -2,8 +2,9 @@
  * The «new subscription» and «price change» alerts the user dismissed live in this browser
  * (localStorage, per user), exactly as in Firestore mode. In API mode the user id and the
  * movement and subscription ids are the backend's, so the list saved under the Firebase
- * user would no longer match. The first time API mode runs here, this copies those lists to
- * the backend user, translating the Firestore ids with the import mappings of the backend.
+ * user would no longer match. The first time API mode runs here with a known linked
+ * Firebase UID, this copies only that Firebase user's list to the backend user, translating
+ * the Firestore ids with the import mappings of the backend.
  */
 import { api } from './client';
 
@@ -26,16 +27,26 @@ async function translate(entity: 'movimientos' | 'suscripciones', ids: string[])
   return map;
 }
 
-/** Returns true when something was copied (the caller re-reads the list). */
-export async function migrateRecurringDismissals(userId: string, storage: Storage = localStorage): Promise<boolean> {
+/**
+ * Copies dismissed alerts only from the Firebase UID linked to the current API account.
+ * If that correspondence is unknown, does nothing and leaves migration pending.
+ * Returns true when something was copied (the caller re-reads the list).
+ */
+export async function migrateRecurringDismissals(
+  userId: string,
+  firebaseUid?: string | null,
+  storage: Storage = localStorage,
+): Promise<boolean> {
   if (!userId || storage.getItem(doneKey(userId))) return false;
+  const linkedUid = typeof firebaseUid === 'string' ? firebaseUid.trim() : '';
+  if (!linkedUid || linkedUid === userId) return false;
+
   const own = PREFIX + userId;
-  const legacy: string[] = [];
-  for (let i = 0; i < storage.length; i += 1) {
-    const key = storage.key(i);
-    if (key && key.startsWith(PREFIX) && key !== own) legacy.push(...parse(storage.getItem(key)));
+  const legacy = parse(storage.getItem(PREFIX + linkedUid));
+  if (legacy.length === 0) {
+    storage.setItem(doneKey(userId), '1');
+    return false;
   }
-  if (legacy.length === 0) { storage.setItem(doneKey(userId), '1'); return false; }
 
   const prices = legacy.map(item => /^price:([^:]+):(.+)$/.exec(item)).filter((m): m is RegExpExecArray => m !== null);
   const [subscriptions, movements] = await Promise.all([
@@ -50,7 +61,9 @@ export async function migrateRecurringDismissals(userId: string, storage: Storag
     return subscription && movement ? `price:${subscription}:${movement}` : null;
   }).filter((item): item is string => item !== null);
 
-  storage.setItem(own, JSON.stringify([...new Set([...parse(storage.getItem(own)), ...translated])]));
+  if (translated.length > 0) {
+    storage.setItem(own, JSON.stringify([...new Set([...parse(storage.getItem(own)), ...translated])]));
+  }
   storage.setItem(doneKey(userId), '1');
-  return true;
+  return translated.length > 0;
 }

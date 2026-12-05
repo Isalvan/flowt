@@ -1,43 +1,59 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useApiSession, startApiSession } from '../../api/session';
+import { getApiSession, useApiSession, startApiSession } from '../../api/session';
 import { affects, onResourceChanged } from '../../api/realtime';
 import { usePrivacy } from '../PrivacyContext';
 
 /**
  * One API resource for a provider: loaded when signed in and unlocked, refetched when a
- * notice says it changed, and emptied when locked or signed out.
+ * notice says it changed, and emptied when locked, signed out, or switched to another account.
  */
 export function useApiResource<T>(resource: string, fetcher: () => Promise<T>, empty: T, enabled = true) {
   const { isLocked } = usePrivacy();
   const session = useApiSession();
-  const active = enabled && session.status === 'signed-in' && !isLocked;
+  const userId = session.status === 'signed-in' ? session.user?.id ?? null : null;
+  const active = enabled && userId !== null && !isLocked;
   const [value, setValue] = useState<T>(empty);
   const emptyRef = useRef(empty);
   const fetchRef = useRef(fetcher);
   useEffect(() => { fetchRef.current = fetcher; });
   const generation = useRef(0);
+  const lastUserId = useRef<string | null>(null);
 
   const reload = useCallback(async () => {
     const gen = ++generation.current;
+    const expectedUserId = userId;
     try {
       const next = await fetchRef.current();
-      if (gen === generation.current) setValue(next);
+      if (
+        gen === generation.current
+        && expectedUserId !== null
+        && getApiSession().status === 'signed-in'
+        && getApiSession().user?.id === expectedUserId
+      ) {
+        setValue(next);
+      }
     } catch (error) {
       console.error(`Flowt API (${resource}):`, error);
     }
-  }, [resource]);
+  }, [resource, userId]);
 
   useEffect(() => { if (enabled) startApiSession(); }, [enabled]);
 
   useEffect(() => {
-    if (!active) {
+    const userChanged = lastUserId.current !== userId;
+    lastUserId.current = userId;
+    if (!active || userChanged) {
       generation.current++;
       setValue(emptyRef.current);
-      return;
     }
+    if (!active) return;
     void reload();
-    return onResourceChanged(event => { if (affects(event, resource)) void reload(); });
-  }, [active, reload, resource]);
+    return onResourceChanged(event => {
+      if (affects(event, resource) && getApiSession().status === 'signed-in' && getApiSession().user?.id === userId) {
+        void reload();
+      }
+    });
+  }, [active, userId, reload, resource]);
 
-  return { value, setValue, reload, active, userId: session.user?.id ?? null };
+  return { value, setValue, reload, active, userId };
 }

@@ -8,6 +8,8 @@ export interface ApiUser {
   role: string;
   has_password: boolean;
   google_linked: boolean;
+  /** Linked Firebase UID when the account was imported from Firestore, if the backend exposes it. */
+  firebase_uid?: string | null;
   preferences: { locale: string; timezone: string; theme: string };
 }
 

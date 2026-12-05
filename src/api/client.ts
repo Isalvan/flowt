@@ -74,11 +74,19 @@ export const buildUrl = (path: string, query?: Query): string => {
   return `${API_BASE_URL}${path}${qs ? `?${qs}` : ''}`;
 };
 
-/** Listeners for "the session is gone" (401), so the app can go back to the sign-in screen. */
-const unauthorizedListeners = new Set<() => void>();
-export const onUnauthorized = (listener: () => void): (() => void) => {
+/** Listeners for "the session is gone or expired" (401/419), so the app can revalidate `/auth/me`. */
+const unauthorizedListeners = new Set<(status: 401 | 419, path: string) => void>();
+export const onUnauthorized = (listener: (status: 401 | 419, path: string) => void): (() => void) => {
   unauthorizedListeners.add(listener);
   return () => unauthorizedListeners.delete(listener);
+};
+
+/** Optional check before retrying a write after a 419: return false to abort the retry (e.g. account switched). */
+type BeforeCsrfRetry = (path: string) => Promise<boolean> | boolean;
+let beforeCsrfRetry: BeforeCsrfRetry | null = null;
+export const setBeforeCsrfRetry = (handler: BeforeCsrfRetry | null): (() => void) => {
+  beforeCsrfRetry = handler;
+  return () => { if (beforeCsrfRetry === handler) beforeCsrfRetry = null; };
 };
 
 /** Listeners for every successful write, so screens can refetch without websockets. */
@@ -131,6 +139,13 @@ export async function apiRequest<T = unknown>(method: string, path: string, opti
   }
 
   if (response.status === 419 && write && !retried) {
+    if (beforeCsrfRetry && !(await beforeCsrfRetry(path))) {
+      const body = await parse(response);
+      const data = (body && typeof body === 'object' ? body : {}) as { message?: unknown; errors?: unknown };
+      const errors = data.errors && typeof data.errors === 'object' ? data.errors as Record<string, string[]> : {};
+      const message = typeof data.message === 'string' && data.message ? data.message : defaultMessage(419);
+      throw new ApiError(419, message, errors, body);
+    }
     await ensureCsrfCookie(true);
     return apiRequest<T>(method, path, options, true);
   }
@@ -140,7 +155,9 @@ export async function apiRequest<T = unknown>(method: string, path: string, opti
     const data = (body && typeof body === 'object' ? body : {}) as { message?: unknown; errors?: unknown };
     const errors = data.errors && typeof data.errors === 'object' ? data.errors as Record<string, string[]> : {};
     const message = typeof data.message === 'string' && data.message ? data.message : defaultMessage(response.status);
-    if (response.status === 401) unauthorizedListeners.forEach(listener => listener());
+    if (response.status === 401 || response.status === 419) {
+      unauthorizedListeners.forEach(listener => listener(response.status as 401 | 419, path));
+    }
     throw new ApiError(response.status, message, errors, body);
   }
   if (write) writeListeners.forEach(listener => listener(path));
