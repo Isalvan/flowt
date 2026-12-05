@@ -6,6 +6,26 @@
 import { API_BASE_URL, onApiWrite, readXsrfCookie, ensureCsrfCookie } from './client';
 import type { ResourceChangedEvent } from './types';
 
+type ChannelAuthCallback = (error: Error | null, data: { auth: string; channel_data?: string } | null) => void;
+
+/** Autoriza un canal privado de Reverb con la sesión de la cuenta (cookies) y el token CSRF del momento. */
+export async function authorizeChannel({ socketId, channelName }: { socketId: string; channelName: string }, callback: ChannelAuthCallback, retried = false): Promise<void> {
+  try {
+    await ensureCsrfCookie(retried);
+    const response = await fetch(`${API_BASE_URL}/broadcasting/auth`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': readXsrfCookie() ?? '' },
+      body: JSON.stringify({ socket_id: socketId, channel_name: channelName }),
+    });
+    if (response.status === 419 && !retried) return authorizeChannel({ socketId, channelName }, callback, true);
+    if (!response.ok) throw new Error(`No se pudo autorizar el canal (${response.status}).`);
+    callback(null, await response.json());
+  } catch (error) {
+    callback(error instanceof Error ? error : new Error(String(error)), null);
+  }
+}
+
 type Listener = (event: ResourceChangedEvent) => void;
 const listeners = new Set<Listener>();
 
@@ -58,8 +78,9 @@ export async function connectRealtime(userId: string): Promise<() => void> {
           wssPort: port,
           forceTLS: scheme === 'https',
           enabledTransports: ['ws', 'wss'],
-          authEndpoint: `${API_BASE_URL}/broadcasting/auth`,
-          auth: { headers: { 'X-XSRF-TOKEN': readXsrfCookie() ?? '', Accept: 'application/json' } },
+          // La API está en otro dominio: pusher-js no envía cookies por su cuenta, así que la sesión no llegaba
+          // y /broadcasting/auth respondía 419. Se autoriza con fetch y credentials: 'include'.
+          channelAuthorization: { endpoint: `${API_BASE_URL}/broadcasting/auth`, transport: 'ajax', customHandler: authorizeChannel },
         });
         echo.private(`users.${userId}`).listen('.resource.changed', (event: ResourceChangedEvent) => emitResourceChanged(event));
         leave = () => { echo.leave(`users.${userId}`); echo.disconnect(); };
