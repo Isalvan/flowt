@@ -8,6 +8,7 @@ import { useTheme } from './hooks/useTheme';
 import { useFinanceData } from './hooks/useFinanceData';
 import { writeWrappedSeen } from './hooks/useWrappedSeen';
 import { useSwipeTabs } from './hooks/useSwipeTabs';
+import { type AppTab, currentRoute, ensureRouteHistory, navigateTo, onRouteChange } from './navigation/appRoute';
 import { type Hucha, type Suscripcion, type Movimiento } from './types';
 import { type WrappedPeriod } from './utils/wrapped';
 
@@ -44,7 +45,6 @@ import { BanksProvider } from './context/BanksContext';
 import { ApiBanksProvider } from './context/api/ApiBanksProvider';
 import { ApiCategoriesProvider } from './context/api/ApiCategoriesProvider';
 import { isApiBackend } from './api/backend';
-import { gmailReturnResult } from './utils/mailSettings';
 import { loginWithPassword, logoutApi, startGoogleLogin, useApiSession } from './api/session';
 // The app always starts locked, so the PIN modal is on the critical path: keep it in the entry chunk.
 import { PinModal } from './components/common/PinModal';
@@ -72,8 +72,6 @@ const ConfirmModal = React.lazy(() => import('./components/common/ConfirmModal')
 const ShortcutsHelpModal = React.lazy(() => import('./components/common/ShortcutsHelpModal').then((m) => ({ default: m.ShortcutsHelpModal })));
 const CelebrationConfetti = React.lazy(() => import('./components/common/CelebrationConfetti').then((m) => ({ default: m.CelebrationConfetti })));
 const ManualLogin = React.lazy(() => import('./components/auth/ManualLogin').then((m) => ({ default: m.ManualLogin })));
-
-type AppTab = 'dashboard' | 'calendario' | 'nomina' | 'correos' | 'ajustes';
 
 const NAV_TABS: { id: AppTab; label: string; icon: typeof House }[] = [
   { id: 'dashboard', label: 'Inicio', icon: House },
@@ -183,22 +181,22 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
     return () => { cancelled = true; stop?.(); };
   }, []);
 
-  // Tab switching state
-  // Back from Google's Gmail consent (?gmail=…): open Ajustes, where that setting lives.
-  const [activeTab, setActiveTab] = useState<AppTab>(() => gmailReturnResult() ? 'ajustes' : 'dashboard');
-  const [prevMobileIndex, setPrevMobileIndex] = useState(0);
+  // Tab switching state. Each tab has its own address (/calendario…), so a reload stays on it;
+  // back from Google's Gmail consent (?gmail=…) opens Ajustes, where that setting lives.
+  const [activeTab, setActiveTab] = useState<AppTab>(() => currentRoute()?.tab ?? 'dashboard');
+  const [prevMobileIndex, setPrevMobileIndex] = useState(() => Math.max(0, NAV_TABS.findIndex(t => t.id === activeTab)));
   const [isSliding, setIsSliding] = useState(false);
   // Tabs already rendered. They stay mounted inside <Activity> once shown, so
   // coming back is instant, and the ones beside the current tab in the bottom
   // bar are pre-rendered hidden (at low priority, effects paused), so their
   // code and first render are ready before you swipe or tap to them.
-  const [mountedTabs, setMountedTabs] = useState<ReadonlySet<AppTab>>(() => new Set([gmailReturnResult() ? 'ajustes' : 'dashboard']));
+  const [mountedTabs, setMountedTabs] = useState<ReadonlySet<AppTab>>(() => new Set([activeTab]));
   const tabIndex = NAV_TABS.findIndex(t => t.id === activeTab);
   const wantedTabs = [activeTab, NAV_TABS[tabIndex - 1]?.id, NAV_TABS[tabIndex + 1]?.id].filter((t): t is AppTab => Boolean(t));
   if (wantedTabs.some(t => !mountedTabs.has(t))) setMountedTabs(new Set([...mountedTabs, ...wantedTabs]));
 
   const [mainEl, setMainEl] = useState<HTMLElement | null>(null);
-  const goToMobileTab = (tabId: AppTab) => {
+  const showMobileTab = (tabId: AppTab) => {
     const currentIndex = Math.max(0, NAV_TABS.findIndex(t => t.id === activeTab));
     const nextIndex = Math.max(0, NAV_TABS.findIndex(t => t.id === tabId));
     if (nextIndex === currentIndex) return;
@@ -211,6 +209,25 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
       setPrevMobileIndex(nextIndex);
     }, slideDuration);
   };
+  const goToMobileTab = (tabId: AppTab) => {
+    showMobileTab(tabId);
+    navigateTo({ tab: tabId, section: null });
+  };
+  const goToTab = (tabId: AppTab) => {
+    setActiveTab(tabId);
+    navigateTo({ tab: tabId, section: null });
+  };
+  // Back/forward (the browser's, or Android's back gesture) moves between tabs like the bottom bar.
+  const showMobileTabRef = useRef(showMobileTab);
+  useEffect(() => { showMobileTabRef.current = showMobileTab; });
+  useEffect(() => onRouteChange(route => showMobileTabRef.current(route.tab)), []);
+  // Opening the app straight on a tab (reload, link, return from Google) still leaves Inicio
+  // one step back, and a login that returns to a tab's address opens that tab.
+  useEffect(() => {
+    if (loading) return;
+    const route = ensureRouteHistory();
+    if (route) showMobileTabRef.current(route.tab);
+  }, [loading, user]);
   // On a phone, swiping sideways on the page moves between the bottom bar's tabs.
   const swipeTarget = (direction: 1 | -1) => {
     const currentIndex = NAV_TABS.findIndex(t => t.id === activeTab);
@@ -516,7 +533,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setActiveTab(id)}
+                  onClick={() => goToTab(id)}
                   aria-current={isActive ? 'page' : undefined}
                   className="segmented-item"
                 >
@@ -655,7 +672,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
               onOpenHistoryModal={() => secureAction(() => setIsHistoryModalOpen(true))}
               onOpenManualMovimientoModal={() => secureAction(() => setIsManualMovimientoModalOpen(true))}
               onOpenTicket={() => secureAction(() => ticketCapture.current?.open())}
-              onOpenCalendar={() => setActiveTab('calendario')}
+              onOpenCalendar={() => goToTab('calendario')}
               onOpenWrapped={(period) =>
                 secureAction(() => {
                   writeWrappedSeen(!isFirebaseConfigured ? 'demo' : (user?.uid ?? 'demo'), period.key);

@@ -23,7 +23,8 @@ const movements = (): Movimiento[] => [2, 1, 0].map(offset => {
   const date = new Date(); date.setDate(1); date.setMonth(date.getMonth() - offset);
   return { id: `gym-${offset}`, tipo: 'gasto', concepto: `Gimnasio X REF: AB${offset}`, importe: 29.9, fecha_operacion: date };
 });
-beforeEach(() => localStorage.clear());
+// Each section has its own address: every test starts on the Ajustes list.
+beforeEach(() => { localStorage.clear(); window.history.replaceState(null, '', '/ajustes'); });
 describe('avisos en Ajustes', () => {
   it('combina el historial sin duplicados, precarga el alta y mantiene el badge entre pestañas', () => {
     const p = props(); const history = movements();
@@ -63,6 +64,7 @@ describe('Ajustes en el móvil', () => {
     expect(screen.queryByText('Bancos de prueba')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Bancos/ }));
     expect(screen.getByText('Bancos de prueba')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/ajustes/bancos');
     fireEvent.click(screen.getByRole('button', { name: 'Ajustes' }));
     expect(screen.queryByText('Bancos de prueba')).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Tu dinero' })).toBeInTheDocument();
