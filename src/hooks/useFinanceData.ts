@@ -55,7 +55,10 @@ const linkedMovementIds = (m: Movimiento): string[] => Array.from(new Set(m.tipo
   ? [...(m.compensado_por || []), ...(m.compensado_por_detalles || []).map(d => d.ingreso_id)]
   : [...(m.compensa_movimiento_id ? [m.compensa_movimiento_id] : []), ...(m.compensaciones_destinos || []).map(d => d.gasto_id)]));
 
-const needsBank = (mov: Movimiento): boolean => !mov.es_metalico && !mov.es_interno
+// A cash withdrawal is internal, but its outgoing leg still leaves a bank.
+const isCashWithdrawalOut = (mov: Movimiento): boolean => !!mov.es_interno && !!mov.transfer_id && !mov.es_metalico
+  && mov.tipo === 'gasto' && (mov.concepto ?? '').startsWith('Retirada de efectivo');
+const needsBank = (mov: Movimiento): boolean => !mov.es_metalico && (!mov.es_interno || isCashWithdrawalOut(mov))
   && (!mov.banco?.trim() || mov.banco.trim().toLowerCase() === 'banco');
 
 export const useFinanceData = (forceDemo = false) => {
@@ -782,7 +785,8 @@ export const useFinanceData = (forceDemo = false) => {
         concepto: movData.concepto,
         importe: amt,
         fecha_operacion: new Date(movData.fecha_operacion),
-        hucha_id: movData.hucha_id
+        hucha_id: movData.hucha_id,
+        ...(pendingEmails.find(p => p.id === emailId)?.banco?.trim() ? { banco: pendingEmails.find(p => p.id === emailId)!.banco!.trim() } : {}),
       };
 
       let nextHuchas = [...huchas];
@@ -871,6 +875,7 @@ export const useFinanceData = (forceDemo = false) => {
           fecha_operacion: new Date(movData.fecha_operacion),
           hucha_id: targetHuchaId || null,
           ...(incomeRecord ? { reparto_aplicado: incomeRecord } : {}),
+          ...(typeof emailSnap.data().banco === 'string' && emailSnap.data().banco.trim() ? { banco: emailSnap.data().banco.trim() } : {}),
           id_correo_origen: emailSnap.data().email_id,
           review_protected_fields: movData.hucha_id ? ['concepto', 'hucha_id'] : ['concepto'],
           created_at: serverTimestamp()
@@ -1067,6 +1072,7 @@ export const useFinanceData = (forceDemo = false) => {
           fecha_operacion: new Date(movData.fecha_operacion),
           hucha_origen_id: movData.hucha_origen_id!,
           hucha_efectivo_id: targetHuchaId!,
+          banco: movData.banco,
         });
         nextHuchas = nextHuchas.map(h => {
           if (h.id === movData.hucha_origen_id) return { ...h, saldo_acumulado: Number((h.saldo_acumulado - amt).toFixed(2)) };
@@ -1181,6 +1187,7 @@ export const useFinanceData = (forceDemo = false) => {
             fecha_operacion: new Date(movData.fecha_operacion),
             hucha_origen_id: movData.hucha_origen_id!,
             hucha_efectivo_id: targetHuchaId!,
+            banco: movData.banco,
           });
           transaction.set(doc(db, 'movimientos', salida.id), { ...movementBase, ...salida });
           transaction.set(doc(db, 'movimientos', entrada.id), { ...movementBase, ...entrada });

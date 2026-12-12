@@ -34,6 +34,7 @@ export interface RetiradaEfectivoInput {
   fecha_operacion: Movimiento['fecha_operacion'];
   hucha_origen_id: string;
   hucha_efectivo_id: string;
+  banco?: string;
 }
 
 /**
@@ -49,6 +50,7 @@ export const crearRetiradaEfectivo = ({
   fecha_operacion,
   hucha_origen_id,
   hucha_efectivo_id,
+  banco,
 }: RetiradaEfectivoInput): [Movimiento, Movimiento] => [
   {
     id: gasto_id,
@@ -59,6 +61,8 @@ export const crearRetiradaEfectivo = ({
     hucha_id: hucha_origen_id,
     es_interno: true,
     transfer_id,
+    // The money leaves this bank: without it the bank's estimated balance misses the withdrawal.
+    ...(banco?.trim() ? { banco: banco.trim() } : {}),
   },
   {
     id: ingreso_id,

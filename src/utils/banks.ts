@@ -35,11 +35,11 @@ export function estimateBankBalance(bank: Bank, movimientos: Movimiento[]): numb
 }
 
 const shortDay = new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short' });
-/** What the estimate rests on, e.g. "3 movimientos desde el 11 oct". */
+/** What the estimate rests on, e.g. "Calculado con 3 movimientos desde el 11 oct". */
 export function estimateBasisLabel(bank: Bank, movimientos: Movimiento[]): string {
   const count = movementsSinceAnchor(bank, movimientos).length;
   const since = shortDay.format(bank.anclaFecha!).replace('.', '');
-  return count === 0 ? `Sin cambios desde el ${since}` : `${count} ${count === 1 ? 'movimiento' : 'movimientos'} desde el ${since}`;
+  return count === 0 ? `Sin cambios desde el ${since}` : `Calculado con ${count} ${count === 1 ? 'movimiento' : 'movimientos'} desde el ${since}`;
 }
 
 export function banksSummary(banks: Bank[], movimientos: Movimiento[], walletsTotal: number) {

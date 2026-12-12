@@ -897,6 +897,7 @@ export class FinanceService {
       const stats = await this._single('stats', owner, tx);
       if (!d.ordered(huchas).length) fail('no_hucha', 'Crea una cartera antes de registrar movimientos');
       const movement = { [OWNER]: owner, tipo, concepto: name, importe: d.euros(amount), fecha_operacion: moment,
+        ...(typeof email.banco === 'string' && email.banco.trim() ? { banco: email.banco.trim() } : {}),
         id_correo_origen: email.email_id ?? null, review_protected_fields: hucha_id ? ['concepto', 'hucha_id'] : ['concepto'], created_at: NOW };
       let deltas = {};
       let debts = {};

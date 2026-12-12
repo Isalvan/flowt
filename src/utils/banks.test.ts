@@ -55,7 +55,7 @@ describe('banks', () => {
 describe('estimateBasisLabel', () => {
   it('says how many of the bank movements came after the balance was noted', () => {
     expect(estimateBasisLabel(anchored, [])).toBe('Sin cambios desde el 11 oct');
-    expect(estimateBasisLabel(anchored, [movement(), movement({ banco: 'Otro' }), movement({ fecha_operacion: '2026-10-11T09:00:00Z' })])).toBe('1 movimiento desde el 11 oct');
-    expect(estimateBasisLabel(anchored, [movement(), movement({ id: 'n' })])).toBe('2 movimientos desde el 11 oct');
+    expect(estimateBasisLabel(anchored, [movement(), movement({ banco: 'Otro' }), movement({ fecha_operacion: '2026-10-11T09:00:00Z' })])).toBe('Calculado con 1 movimiento desde el 11 oct');
+    expect(estimateBasisLabel(anchored, [movement(), movement({ id: 'n' })])).toBe('Calculado con 2 movimientos desde el 11 oct');
   });
 });
