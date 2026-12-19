@@ -122,10 +122,7 @@
   },
   "src/hooks/useFinanceData.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "prefer-const": {
-      "count": 2
+      "count": 1
     }
   },
   "src/test/setup.tsx": {
