@@ -93,7 +93,11 @@ async function hashPinLegacy(pin: string): Promise<string> {
 
 const PrivacyContext = createContext<PrivacyContextType | undefined>(undefined);
 
-export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+/**
+ * `demo`: the sample account. Its figures are made up, so it opens unlocked and the
+ * eye shows and hides them without asking for a PIN.
+ */
+export const PrivacyProvider: React.FC<{ children: React.ReactNode; demo?: boolean }> = ({ children, demo = false }) => {
   const [hasPin, setHasPin] = useState<boolean>(false);
   const [isLocked, setIsLocked] = useState<boolean>(true);
   const [isPinModalOpen, setIsPinModalOpen] = useState<boolean>(false);
@@ -281,6 +285,19 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  // Entering the demo unlocks it; leaving it locks again, like a fresh start.
+  const wasDemo = useRef(false);
+  useEffect(() => {
+    if (demo === wasDemo.current) return;
+    wasDemo.current = demo;
+    requestVersion.current += 1;
+    verifiedPin.current = null;
+    setIsPinModalOpen(false);
+    setPinCallback(null);
+    unlocked.current = demo;
+    setIsLocked(!demo);
+  }, [demo]);
+
   const lock = useCallback(() => {
     verifiedPin.current = null;
     automaticAttempted.current = true;
@@ -290,6 +307,12 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   const openUnlockModal = useCallback((callback?: (success: boolean) => void, options?: { pinOnly?: boolean }) => {
+    if (demo) {
+      unlocked.current = true;
+      setIsLocked(false);
+      callback?.(true);
+      return;
+    }
     const openPin = () => {
       setPinModalMode('enter');
       setIsPinModalOpen(true);
@@ -311,7 +334,7 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
         openPin();
       }
     });
-  }, [biometricEnabled, requestBiometric]);
+  }, [biometricEnabled, requestBiometric, demo]);
 
   const openCreateModal = useCallback(() => {
     setPinModalMode('create');

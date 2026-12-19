@@ -115,3 +115,28 @@ describe('API mode account switch on focus', () => {
     expect(requestedPaths.some(entry => entry.includes('/api/v1/flowt/transactions'))).toBe(false);
   });
 });
+
+describe('PrivacyProvider in demo mode', () => {
+  it('opens the demo unlocked, shows figures again without a PIN and locks when leaving', async () => {
+    let demo = false;
+    const wrapper = ({ children }: { children: ReactNode }) => <PrivacyProvider demo={demo}>{children}</PrivacyProvider>;
+    const { result, rerender } = renderHook(() => usePrivacy(), { wrapper });
+    expect(result.current.isLocked).toBe(true);
+
+    demo = true;
+    rerender();
+    await waitFor(() => expect(result.current.isLocked).toBe(false));
+
+    act(() => result.current.lock());
+    expect(result.current.isLocked).toBe(true);
+    const callback = vi.fn();
+    act(() => result.current.openUnlockModal(callback));
+    expect(result.current.isLocked).toBe(false);
+    expect(result.current.isPinModalOpen).toBe(false);
+    expect(callback).toHaveBeenCalledWith(true);
+
+    demo = false;
+    rerender();
+    await waitFor(() => expect(result.current.isLocked).toBe(true));
+  });
+});

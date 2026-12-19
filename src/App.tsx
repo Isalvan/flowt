@@ -318,7 +318,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
   };
   const secureAction = (action: () => void) => {
     if (isLocked) {
-      if (hasPin) {
+      if (hasPin || forceDemo) {
         openUnlockModal((success) => {
           if (success) action();
         });
@@ -332,7 +332,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
 
   const handlePrivacyToggle = () => {
     if (isLocked) {
-      if (hasPin) {
+      if (hasPin || forceDemo) {
         openUnlockModal();
       } else {
         openCreateModal();
@@ -382,7 +382,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isLocked, hasPin, isShortcutsHelpOpen]);
+  }, [isLocked, hasPin, forceDemo, isShortcutsHelpOpen]);
 
   // Form wrappers
   const handleOpenHuchaModal = (hucha: Hucha | null) => {
@@ -1057,7 +1057,7 @@ const App: React.FC = () => {
   const apiSession = useApiSession();
   const contentKey = isApiBackend && !forceDemo ? apiSession.epoch : 0;
   return (
-    <PrivacyProvider>
+    <PrivacyProvider demo={forceDemo}>
       <PreferencesProvider forceDemo={forceDemo}>
         <DataProviders forceDemo={forceDemo}>
           <AppContent key={contentKey} forceDemo={forceDemo} setForceDemo={setForceDemo} />
