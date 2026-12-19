@@ -18,6 +18,9 @@ tracker-backend/runtime/private/
 # Build and cache
 /test-results/
 /playwright-report/
+/test-results-backend/
+/playwright-report-backend/
+/.aether-backend/
 /blob-report/
 /playwright/.cache/
 dist

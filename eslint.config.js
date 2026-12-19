@@ -27,7 +27,7 @@ export default defineConfig([
   },
   {
     // Playwright fixtures call use(), which is not React's hook.
-    files: ['e2e/**/*.ts', 'playwright.config.ts'],
+    files: ['e2e/**/*.ts', 'e2e-backend/**/*.ts', 'playwright*.config.ts'],
     languageOptions: { globals: globals.node },
     rules: { 'react-hooks/rules-of-hooks': 'off' },
   },

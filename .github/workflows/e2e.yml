@@ -1,7 +1,10 @@
 name: E2E
 
-# Playwright against the build the VPS serves (API mode), driven through the demo: no account,
-# no backend and no secrets, so it also runs on pull requests between draft branches.
+# Playwright against the build the VPS serves (API mode), with no secrets, so it also runs on
+# pull requests between draft branches:
+# - playwright: the whole app through the demo (no account, backend simulated with 401).
+# - backend: sign-in and data against a real aether-backend (repository variable
+#   E2E_BACKEND_REF picks its branch; main by default) on a throwaway PostgreSQL.
 on:
   pull_request:
   push:
@@ -42,4 +45,62 @@ jobs:
           path: |
             playwright-report/
             test-results/
+          retention-days: 7
+
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: aether_e2e
+          POSTGRES_USER: aether
+          POSTGRES_PASSWORD: aether
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - name: Checkout aether-backend
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: Isalvan/aether-backend
+          ref: ${{ vars.E2E_BACKEND_REF || 'main' }}
+          path: .aether-backend
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_pgsql, mbstring, bcmath, intl, zip, redis, sockets, pcntl
+          coverage: none
+          tools: composer:v2
+      - name: Start aether-backend
+        run: e2e-backend/start-backend.sh .aether-backend
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run end-to-end tests against the backend
+        run: npx playwright test -c playwright.backend.config.ts
+      - name: Upload report and backend logs
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-report-backend
+          path: |
+            playwright-report-backend/
+            test-results-backend/
+            .aether-backend/storage/logs/
           retention-days: 7
