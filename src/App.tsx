@@ -90,7 +90,7 @@ const headerIconButton =
 
 const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<React.SetStateAction<boolean>> }> = ({ forceDemo, setForceDemo }) => {
   const { theme, toggleTheme } = useTheme();
-  const { isLocked, lock, openUnlockModal, hasPin, openCreateModal } = usePrivacy();
+  const { isLocked, lock, openUnlockModal, hasPin, pinStatusKnown, openCreateModal } = usePrivacy();
   const apiSession = useApiSession();
 
   // Demo mode can be forced from the login screen even when Firebase is configured
@@ -318,6 +318,8 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
   };
   const secureAction = (action: () => void) => {
     if (isLocked) {
+      // Still asking the server whether there is a PIN: neither "create" nor "enter" yet.
+      if (!pinStatusKnown) return;
       if (hasPin || forceDemo) {
         openUnlockModal((success) => {
           if (success) action();
@@ -332,6 +334,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
 
   const handlePrivacyToggle = () => {
     if (isLocked) {
+      if (!pinStatusKnown) return;
       if (hasPin || forceDemo) {
         openUnlockModal();
       } else {
@@ -382,7 +385,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isLocked, hasPin, forceDemo, isShortcutsHelpOpen]);
+  }, [isLocked, hasPin, pinStatusKnown, forceDemo, isShortcutsHelpOpen]);
 
   // Form wrappers
   const handleOpenHuchaModal = (hucha: Hucha | null) => {
@@ -582,8 +585,8 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
                   ? 'grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-rose-500/10 text-rose-500 transition-colors duration-150 hover:bg-rose-500/15'
                   : headerIconButton
               }
-              title={isLocked ? (hasPin ? 'Desbloquear datos con PIN' : 'Crear PIN de privacidad') : 'Bloquear datos (Ocultar saldos)'}
-              aria-label={isLocked ? (hasPin ? 'Desbloquear datos con PIN' : 'Crear PIN de privacidad') : 'Bloquear datos'}
+              title={isLocked ? (hasPin || !pinStatusKnown ? 'Desbloquear datos con PIN' : 'Crear PIN de privacidad') : 'Bloquear datos (Ocultar saldos)'}
+              aria-label={isLocked ? (hasPin || !pinStatusKnown ? 'Desbloquear datos con PIN' : 'Crear PIN de privacidad') : 'Bloquear datos'}
             >
               {isLocked ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
@@ -662,6 +665,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
             <DashboardView
               userName={firstName}
               hasPin={hasPin}
+              pinStatusKnown={pinStatusKnown}
               demo={forceDemo}
               onUnlock={handlePrivacyToggle}
               movimientos={movimientos}

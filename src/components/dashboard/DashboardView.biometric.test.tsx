@@ -52,3 +52,15 @@ it('in the demo, hidden figures come back with one button and no PIN wording', (
   fireEvent.click(screen.getByRole('button', { name: 'Mostrar cifras' }));
   expect(props.onUnlock).toHaveBeenCalledTimes(1);
 });
+
+it('while the PIN status is unknown it never offers to create one', () => {
+  render(<DashboardView {...props} hasPin={false} pinStatusKnown={false} />);
+  expect(screen.getByText('Tus datos están ocultos')).toBeInTheDocument();
+  expect(screen.getByText('Comprobando tu PIN…')).toBeInTheDocument();
+  expect(screen.queryByText('Protege tus datos con un PIN')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Crear PIN' })).not.toBeInTheDocument();
+  const unlock = screen.getByRole('button', { name: 'Desbloquear' });
+  expect(unlock).toBeDisabled();
+  fireEvent.click(unlock);
+  expect(props.onUnlock).not.toHaveBeenCalled();
+});

@@ -116,6 +116,33 @@ describe('API mode account switch on focus', () => {
   });
 });
 
+describe('PIN status before the server answers', () => {
+  it('does not claim there is no PIN until /flowt/settings answers, and retries when it fails', async () => {
+    const realFetch = globalThis.fetch as unknown as (input: string, init?: RequestInit) => Promise<Response>;
+    let settingsCalls = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
+      if (String(input).split('?')[0] === '/api/v1/flowt/settings' && ++settingsCalls === 1) {
+        return json({ message: 'Server Error' }, 500);
+      }
+      return realFetch(input, init);
+    }));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const wrapper = ({ children }: { children: ReactNode }) => <PrivacyProvider>{children}</PrivacyProvider>;
+    const { result } = renderHook(() => ({
+      privacy: usePrivacy(),
+      finance: useApiFinanceData(true),
+    }), { wrapper });
+
+    await waitFor(() => expect(settingsCalls).toBe(1));
+    expect(result.current.privacy.pinStatusKnown).toBe(false);
+    expect(result.current.privacy.isLocked).toBe(true);
+
+    await waitFor(() => expect(result.current.privacy.pinStatusKnown).toBe(true), { timeout: 5000 });
+    expect(result.current.privacy.hasPin).toBe(true);
+    expect(settingsCalls).toBe(2);
+  });
+});
+
 describe('PrivacyProvider in demo mode', () => {
   it('opens the demo unlocked, shows figures again without a PIN and locks when leaving', async () => {
     let demo = false;

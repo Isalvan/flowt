@@ -46,7 +46,23 @@ test.describe('Flowt con aether-backend', () => {
     const wallets = await apiGet(page, '/api/v1/flowt/wallets')
     expect(JSON.stringify(wallets)).toContain('Día a día E2E')
 
+    // Slow /flowt/settings on purpose: until it answers, an account with a PIN must not
+    // be offered "Crear PIN" (it used to flash on every reload).
+    let releaseSettings = () => {}
+    const settingsHeld = new Promise<void>(resolve => { releaseSettings = resolve })
+    await page.route(url => url.pathname === '/api/v1/flowt/settings', async route => {
+      await settingsHeld
+      await route.continue()
+    })
     await page.reload()
+    const main = page.getByRole('main')
+    await expect(main.getByRole('button', { name: 'Desbloquear', exact: true })).toBeDisabled()
+    await expect(main.getByText('Comprobando tu PIN…')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Crear PIN', exact: true })).toHaveCount(0)
+    releaseSettings()
+    await expect(main.getByRole('button', { name: 'Desbloquear', exact: true })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Crear PIN', exact: true })).toHaveCount(0)
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
     await unlock(page)
     await expect(page.getByRole('region', { name: 'Actividad reciente' }).getByText('Nómina E2E')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Día a día E2E' })).toBeVisible()

@@ -22,7 +22,7 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
   movimientos = [],
   huchas = [],
 }) => {
-  const { hasPin, openCreateModal, removePin, isLocked, biometricAvailable, biometricEnabled, enableBiometric, disableBiometric, openUnlockModal } = usePrivacy();
+  const { hasPin, pinStatusKnown, openCreateModal, removePin, isLocked, biometricAvailable, biometricEnabled, enableBiometric, disableBiometric, openUnlockModal } = usePrivacy();
   const [biometricError, setBiometricError] = useState(false);
   const { horasSemanales, umbralCompraPequena, inicioPeriodo, cifraDestacada, updatePreferences } = usePreferences();
   const wallets = huchas.filter(h => h.activa !== false);
@@ -129,7 +129,7 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
             {/* Locked, nothing personal is shown or can be changed, preferences included. */}
             {isLocked ? <div className="rounded-2xl bg-surface-2 p-5">
               <p className="text-xs leading-relaxed text-ink-soft">Desbloquea Flowt para ver y cambiar tus preferencias.</p>
-              <button type="button" onClick={() => hasPin ? openUnlockModal() : openCreateModal()} className="mt-3 rounded-lg py-1 text-xs font-bold text-brand-ink underline-offset-4 hover:underline">{hasPin ? 'Desbloquear' : 'Crear PIN'}</button>
+              <button type="button" disabled={!pinStatusKnown} onClick={() => hasPin ? openUnlockModal() : openCreateModal()} className="mt-3 rounded-lg py-1 text-xs font-bold text-brand-ink underline-offset-4 hover:underline disabled:cursor-wait disabled:opacity-60">{hasPin || !pinStatusKnown ? 'Desbloquear' : 'Crear PIN'}</button>
             </div> : <div className="rounded-2xl bg-surface-2 p-5 flex flex-col gap-5">
               {wallets.length > 0 && <div>
                 <label className="field-label" htmlFor="profile-featured">Cifra destacada</label>
@@ -217,14 +217,15 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
               <button 
                 type="button"
                 onClick={handleChangePin}
-                className="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-surface transition-colors text-left"
+                disabled={!pinStatusKnown}
+                className="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-surface transition-colors text-left disabled:cursor-wait disabled:opacity-60"
               >
                 <span className="dashboard-icon bg-brand-tint text-brand-ink">
                   <Key size={16} />
                 </span>
                 <div className="flex-1 min-w-0">
                   <span className="block text-sm font-bold text-ink">
-                    {hasPin ? 'Cambiar PIN actual' : 'Crear un nuevo PIN'}
+                    {!pinStatusKnown ? 'Comprobando tu PIN…' : hasPin ? 'Cambiar PIN actual' : 'Crear un nuevo PIN'}
                   </span>
                   <span className="block text-xs text-ink-soft mt-0.5">
                     Protege tus saldos con código de 4 dígitos

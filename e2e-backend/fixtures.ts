@@ -44,10 +44,9 @@ async function typePin(page: Page) {
 /** A real account keeps its figures hidden until there is a PIN: create it (twice) or type it. */
 export async function unlock(page: Page): Promise<void> {
   const create = page.getByRole('button', { name: 'Crear PIN', exact: true })
-  const unlockButton = page.getByRole('main').getByRole('button', { name: 'Desbloquear', exact: true })
+  // While /flowt/settings hasn't answered, the button reads "Desbloquear" but stays disabled.
+  const unlockButton = page.getByRole('main').getByRole('button', { name: 'Desbloquear', exact: true, disabled: false })
   await expect(create.or(unlockButton)).toBeVisible()
-  // Until /flowt/settings answers, an account that has a PIN briefly shows "Crear PIN".
-  await page.waitForLoadState('networkidle')
   if (await create.isVisible()) {
     await create.click()
     await expect(page.getByRole('heading', { name: 'Configura tu PIN' })).toBeVisible()
