@@ -16,6 +16,10 @@ tracker-backend/manual/temp/
 tracker-backend/runtime/private/
 
 # Build and cache
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
 dist
 dist-ssr
 .firebase/
