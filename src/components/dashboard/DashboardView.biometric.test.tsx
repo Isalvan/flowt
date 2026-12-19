@@ -43,3 +43,12 @@ it('keeps the creation screen unchanged without a PIN', () => {
   expect(screen.queryByText('Usar el PIN')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Crear PIN' }).querySelector('.lucide-lock')).not.toBeNull();
 });
+
+it('in the demo, hidden figures come back with one button and no PIN wording', () => {
+  render(<DashboardView {...props} hasPin={false} demo />);
+  expect(screen.getByText('Cifras ocultas')).toBeInTheDocument();
+  expect(screen.queryByText('Protege tus datos con un PIN')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Crear PIN' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Mostrar cifras' }));
+  expect(props.onUnlock).toHaveBeenCalledTimes(1);
+});

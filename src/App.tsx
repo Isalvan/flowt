@@ -662,6 +662,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
             <DashboardView
               userName={firstName}
               hasPin={hasPin}
+              demo={forceDemo}
               onUnlock={handlePrivacyToggle}
               movimientos={movimientos}
               chartMovements={chartMovements}
