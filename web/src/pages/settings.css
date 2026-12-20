@@ -1,0 +1,54 @@
+.settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);align-items:start}
+.settings-grid>*{min-width:0}
+.settings-identity{display:flex;align-items:center;gap:14px;min-width:0}
+.settings-avatar{display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:50%;background:var(--accent-bg);color:var(--deep);font-family:var(--display);font-size:16px;font-weight:760;letter-spacing:-.02em}
+.settings-identity-copy{display:grid;gap:2px;min-width:0}
+.settings-identity-copy strong{font-size:16px;letter-spacing:-.02em;overflow-wrap:anywhere}
+.settings-identity-copy small{overflow-wrap:anywhere}
+.settings-actions{display:flex;flex-wrap:wrap;gap:10px;padding-top:4px}
+.settings-switch-row{padding:13px 0}
+.settings-pin-field{position:relative}
+.settings-pin-field input:not([type=checkbox],[type=radio],[type=range],[type=color]){text-align:center;font-size:21px;letter-spacing:.45em;padding-inline:36px 40px;font-variant-numeric:tabular-nums}
+.settings-pin-field .icon-btn{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:34px;height:34px}
+.settings-cat-filters{flex:1 1 270px;justify-content:flex-end;min-width:0}
+.settings-cat-search{width:min(260px,100%)}
+.settings-wallet-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.settings-wallet-card{display:grid;gap:12px;align-content:start}
+.settings-cat-chips{display:flex;flex-wrap:wrap;gap:8px}
+.settings-cat-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 5px 4px 6px;border-radius:10px;background:var(--paper);border:1px solid var(--line);font-size:13px;font-weight:560;max-width:100%}
+.settings-cat-chip>span:not(.mark){overflow-wrap:anywhere}
+.settings-chip-remove{width:24px;height:24px;border-radius:7px;color:var(--muted)}
+.settings-connector-box{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;background:var(--quiet);border:1px solid var(--line)}
+.settings-connector-url{flex:1;min-width:200px;color:var(--ink);overflow-wrap:anywhere;word-break:break-word}
+.settings-conn-meta{display:grid;gap:3px}
+.settings-conn-dest{color:var(--body);overflow-wrap:anywhere}
+.settings-revisions .revision-head{width:100%;display:flex;gap:14px;align-items:center;text-align:left;padding:14px 0;overflow-wrap:anywhere}
+.settings-revisions .revision-head:hover strong{color:var(--accent)}
+.settings-revisions .revision-head small{display:block;margin-top:3px;line-height:1.45}
+.settings-revisions .revision-head[aria-expanded=true]>svg{transform:rotate(180deg)}
+.settings-revisions .revision-change{padding-bottom:18px}
+.settings-revisions .revision-answer{white-space:pre-wrap;margin-top:8px}
+.settings-revisions .change-grid{display:grid;align-items:center;gap:12px;grid-template-columns:minmax(90px,18%) 1fr 16px 1fr;color:var(--muted);font-size:14px;padding-block:8px;overflow-wrap:anywhere}
+.settings-revisions .change-grid:first-child{padding-top:1px}
+.settings-revisions .change-grid:last-child{padding-bottom:1px}
+.settings-revisions .change-grid+.change-grid{border-top:1px solid var(--line)}
+.settings-revisions .change-grid.changed{color:var(--ink)}
+.settings-revisions .change-grid.changed span:last-child{color:var(--accent);font-weight:655}
+
+@media(max-width:960px){
+  .settings-grid,.settings-wallet-groups{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:660px){
+  .settings-cat-filters{width:100%;justify-content:stretch;flex-basis:100%}
+  .settings-page .panel-head,.reports-page .panel-head{flex-wrap:wrap}
+  .settings-cat-filters .small-select{max-width:100%}
+  .settings-cat-search{width:100%}
+  .settings-cat-row,.settings-conn-row{flex-wrap:wrap;align-items:flex-start}
+  .settings-cat-row .tail,.settings-conn-row .tail{width:100%;justify-items:start;padding-left:47px}
+  .settings-revisions .change-grid{grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr);gap:8px;font-size:13px}
+  .settings-revisions .change-grid>small:first-child{grid-column:1/-1;font-weight:650}
+  .settings-revisions .change-grid:first-child>small:first-child{display:none}
+  .settings-revisions .change-grid:first-child{padding-bottom:10px}
+  .settings-revisions .question-row{display:grid;grid-template-columns:40px 1fr;align-items:start}
+  .settings-revisions .question-row .tail{grid-column:2;justify-items:start}
+}

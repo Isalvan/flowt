@@ -1,0 +1,21 @@
+.auth-shell{min-height:100dvh;display:grid;grid-template-columns:1fr 1fr;background:var(--paper)}
+.auth-image{background:url('/cobalto-dia.webp') 85% center/cover no-repeat;padding:44px}
+:root[data-theme=dark] .auth-image{background-image:url('/cobalto-noche.webp')}
+.auth-image .brand{background:var(--paper);padding:11px 18px 11px 12px;border-radius:17px}
+.auth-body,.locked{display:grid;place-items:center;position:relative;padding:28px}
+.auth-form{width:min(380px,100%);gap:26px}
+.auth-form h1+p,.lock-card h1+p,.calc-page h1+p{margin-top:10px;color:var(--muted)}
+.auth-form>.brand{display:none}.auth-theme{position:absolute;top:24px;right:24px}
+.auth-separator{display:flex;align-items:center;gap:14px;font-size:13px;color:var(--muted)}.auth-separator:before,.auth-separator:after{content:'';flex:1;background:var(--line);height:1px}
+.google-g{font:bold 20px/1 var(--display);color:#4285f4}
+.auth-shell.locked{background:var(--bg);grid-template-columns:1fr}
+.lock-card{display:flex;align-items:center;flex-direction:column;text-align:center;gap:22px;width:min(410px,100%);padding:34px;background:var(--paper);border:1px solid var(--line);border-radius:24px}
+.lock-icon{display:grid;place-items:center;width:68px;height:68px;background:var(--accent-bg);color:var(--accent);border-radius:24px}
+.lock-card h1{font-size:23px}.lock-card p{font-size:14px}
+.pin-wrap{position:relative}.pin-wrap input:not([type=checkbox],[type=radio],[type=range],[type=color]){font-size:26px;height:64px;text-align:center;letter-spacing:.7em;padding-left:28px}
+.pin-wrap .icon-btn{position:absolute;right:4px;top:13px}
+.public-shell{max-width:980px;margin:auto;padding-block:12px 40px;display:grid;gap:26px}
+main.public-shell{padding:30px}
+.calc-page{margin:5vh auto 0;max-width:580px}.calc-result{display:grid;justify-items:center;gap:5px;padding:24px;background:var(--accent-bg);border-radius:16px;color:var(--deep)}
+.calc-result strong{font:740 32px var(--display);letter-spacing:-.05em}
+@media(max-width:780px){.auth-shell{grid-template-columns:minmax(0,1fr);grid-template-rows:28vh 1fr}.auth-shell.locked{grid-template-rows:1fr}.auth-image{padding:18px;background-position:75% 55%}.auth-body{align-items:flex-start;padding:34px 26px}.auth-theme{top:-58px;right:18px;background:var(--paper)}.auth-form{gap:20px}.lock-card{padding:28px 20px}.locked{padding:16px}main.public-shell{padding:18px}}

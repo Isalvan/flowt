@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.tsbuildinfo
+test-results/
+playwright-report/
+.local/
+.env*
+!.env.example
+coverage/
+.codex-attachments/
+work/
+outputs/
+*.log

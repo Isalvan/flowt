@@ -1,0 +1,60 @@
+.calendar-controls .icon-btn,.salary-page>.spread .icon-btn{border:1px solid var(--line);background:var(--paper)}.calendar-controls .icon-btn:hover,.salary-page>.spread .icon-btn:hover{background:var(--inset)}
+.month-choice{position:relative;font-size:21px;text-align:center;min-width:195px;max-width:245px}
+.month-choice input{position:absolute;inset:0;cursor:pointer;width:100%;height:100%;opacity:0}
+.month-choice:focus-within{outline:2px solid var(--ring);border-radius:8px;outline-offset:3px}
+.month-choice:hover{color:var(--deep)}
+.calendar-totals{padding-block:20px}.calendar-totals small button{font-size:12px}
+.calendar-layout{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(330px,1fr);align-items:start;gap:var(--gap)}
+.month-panel{container-type:inline-size}
+.month-grid,.week-heading{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.week-heading{font-size:12.5px;text-align:center;color:var(--muted);font-weight:620;padding-bottom:15px}
+.day-cell,.off-day{display:flex;align-items:flex-start;justify-content:flex-start;flex-direction:column;gap:6px;border-radius:10px;padding:8px;min-height:clamp(78px,13cqi,106px);position:relative;font-size:13px;border:1px solid var(--rule);text-align:left}
+.day-cell:hover{background:var(--quiet);border-color:var(--line2)}
+.day-cell.future{color:var(--muted);background:color-mix(in srgb,var(--quiet) 60%,transparent)}
+.day-cell[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 .75px var(--accent);background:color-mix(in srgb,var(--accent-bg) 55%,var(--paper));color:var(--ink)}
+.off-day{border-color:transparent;color:var(--subtle)}
+.date-index,.off-day{font-weight:585}
+.date-index{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;margin:-2px}
+.today .date-index{color:var(--a-ink);background:var(--accent)}
+.day-values{display:grid;gap:3px;grid-template-columns:minmax(0,1fr);font-size:12px;font-weight:625;line-height:1.26;width:100%;color:var(--body);margin-top:auto}
+.day-values span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.day-values .expected-sub,.day-values .expected-pay,.day-values .internal-stamp{padding:3px 4px;color:var(--blue);background:var(--blue-soft);font-size:11.5px;border-radius:5px}
+.day-values .internal-stamp{background:var(--inset);color:var(--muted)}
+.day-dots{display:none;align-items:center;gap:3px;min-height:8px;margin-top:auto}
+.day-dots i,.month-legend i{border-radius:50%;width:7px;height:7px;display:inline-block}
+.month-panel i.income{background:var(--chart)}.month-panel i.expense{background:var(--ink)}
+.month-panel i.expected{background:var(--blue)}.month-panel i.neutral{background:var(--subtle)}
+.month-legend{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:9px 20px;font-size:12px;color:var(--muted);margin-top:19px}
+.month-legend span{display:inline-flex;align-items:center;gap:7px}
+.calendar-detail .metric>strong{font-size:19px}
+.calendar-detail .panel-head{margin-bottom:13px}.calendar-layout .panel-head h2{font-size:17px}
+.calendar-layout .row{padding-block:10px;gap:9px}.calendar-layout .row .row-label{font-size:13.5px}
+.calendar-detail .icon-btn{background:var(--accent-bg);color:var(--accent)}
+.paycheck{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:18px}
+.payday-ring{display:grid;place-items:center;position:relative;width:clamp(110px,10vw,148px)}
+.payday-ring>div{position:absolute;inset:0;display:grid;align-content:center;justify-items:center}
+.payday-ring strong{font:760 30px/1.2 var(--display);letter-spacing:-.05em}
+.paycheck .text-link{justify-self:start}
+.payday-free{display:grid;align-content:space-between;gap:20px}
+.salary-summary .metric>strong{font-size:clamp(23px,2.1vw,30px)}
+.wage-next{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:17px;font-size:14px}
+.wage-next span{color:var(--muted)}
+.salary-bar{display:flex;height:10px;align-items:center;gap:3px;border-radius:10px;background:var(--inset);overflow:hidden}
+.salary-bar i{height:100%;flex-shrink:1;border-radius:3px;transform-origin:left}
+.payday-distribution{display:grid;gap:16px;margin-block:21px 24px}
+.payday-distribution .salary-bar{height:17px;background:transparent;border-radius:6px}
+.salary-keys{display:flex;align-items:center;flex-wrap:wrap;gap:10px 24px}
+.salary-keys>div{display:grid;gap:3px}.salary-keys small{display:flex;align-items:center;gap:7px}
+.salary-keys small i{display:block;width:8px;height:8px;border-radius:50%}
+.salary-keys strong{font-size:16px;letter-spacing:-.02em}
+.cycle-compare>div{display:grid;grid-template-columns:1fr 1.2fr 1.2fr;gap:9px;padding-block:12px;text-align:right;font-size:14px}
+.cycle-compare>div+div{border-top:1px solid var(--rule)}.cycle-compare>div>:first-child{text-align:left}
+.cycle-compare .money{font-weight:635}
+@media(min-width:761px) and (max-width:1130px){.payday-ring{width:93px}.salary-summary h2{font-size:16px}}
+@media(max-width:1150px){.calendar-layout{grid-template-columns:minmax(0,1.45fr) minmax(320px,1fr)}}
+@media(max-width:950px){.calendar-layout{grid-template-columns:minmax(0,1fr)}.calendar-layout>.stack{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.calendar-totals{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:760px){.calendar-hint{display:none}.calendar-totals{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;padding-block:15px}.calendar-layout>.stack{grid-template-columns:minmax(0,1fr)}.calendar-controls .inline{width:100%;justify-content:space-between;gap:6px}.month-choice{font-size:18px;min-width:0}.calendar-controls .icon-btn{width:34px;height:34px}.calendar-totals .metric>strong{font-size:18px}.payday-ring{width:95px}.payday-ring strong{font-size:23px}.payday-free{gap:16px}.wage-next,.cycle-compare>div{font-size:13px}.salary-summary .metric>strong{font-size:22px}.salary-keys strong{font-size:14px}.salary-keys{gap:10px 15px}.salary-keys small{font-size:12px}.calendar-page>.panel{padding-block:14px}.calendar-totals .metric{gap:3px}}
+@container(max-width:540px){.day-cell,.off-day{padding:7px 3px;align-items:center;min-height:clamp(46px,14cqi,60px);border:1px solid transparent;gap:3px}.day-dots{display:flex}.day-values{display:none}.day-dots i{width:5px;height:5px}.month-grid{gap:3px}.week-heading{padding-bottom:8px}.off-day{padding-top:9px}.date-index{width:22px;height:22px}.month-legend{font-size:11px;gap:6px 11px;margin-top:12px}.month-legend span{gap:5px}.month-legend i{width:6px;height:6px}.day-cell.future{background:var(--quiet)}}
+@media(prefers-reduced-motion:no-preference){.month-grid{animation:month-pass 295ms var(--settle)}.month-grid.back{--shift:-12px}.calendar-detail>.flow,.salary-summary{animation:rise-in var(--move) var(--settle)}.payday-ring path{animation:tick-show .36s var(--settle) backwards}.salary-bar i{animation:fill-track var(--slow) var(--settle) backwards}}
+@keyframes month-pass{from{transform:translateX(var(--shift,12px));opacity:.28}to{transform:none;opacity:1}}
+@keyframes tick-show{from{opacity:0;stroke-width:1}}

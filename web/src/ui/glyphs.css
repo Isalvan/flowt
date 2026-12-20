@@ -1,0 +1,7 @@
+.mark.drawn{display:grid;place-items:center;flex:none;color:color-mix(in srgb,var(--hue) 92%,#152e36);background:transparent;border-radius:0}
+.mark.drawn>svg{width:85%;height:85%;display:block}
+.mark.drawn .second-ink{color:color-mix(in srgb,var(--hue) 46%,var(--paper))}
+.mark.drawn .paper-ink{color:var(--paper)}
+:is(:root[data-theme=dark],.tide-overlay) .mark.drawn{color:color-mix(in srgb,var(--hue) 61%,#e4edff)}
+:is(:root[data-theme=dark],.tide-overlay) .mark.drawn .second-ink{color:color-mix(in srgb,var(--hue) 79%,var(--paper))}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.wallet-label .drawn svg,.style-icons .drawn svg{transition:transform 300ms var(--settle)}.wallet-label:hover .drawn svg,.style-icons button:hover .drawn svg{transform:translateY(-1px) rotate(-4deg) scale(1.05)}}

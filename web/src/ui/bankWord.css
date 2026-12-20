@@ -1,0 +1,33 @@
+.bank-word{position:relative;display:inline-flex;align-items:center;text-align:left;gap:.24em;line-height:1;font-family:var(--display);font-weight:780;letter-spacing:-.043em;font-size:23px;color:var(--card-ink);max-width:100%;isolation:isolate}
+.bank-word.compact{font-size:15px}
+.bank-word .bank-type{overflow-wrap:anywhere;line-height:1.04}
+.bank-sign{width:1.18em;height:1.18em;flex:none}
+.bank-word .bbva-word{width:3.98em;height:1.4em}
+.bank-word .lion{width:1.77em;height:1.12em;order:2}
+.bw-santander,.bw-santanderconsumer,.bw-caixa,.bw-ing,.bw-jpmorgan{font-family:Georgia,'Times New Roman',serif;font-weight:595;letter-spacing:-.04em}
+.bw-ing,.bw-jpmorgan{font-weight:520;letter-spacing:0}
+.bw-ing .bank-type{font-size:1.14em}
+.bw-bnp,.bw-hsbc,.bw-laboral,.bw-santanderconsumer{letter-spacing:.002em;font-size-adjust:.43}
+.bw-revolut{font-family:'DM Sans Variable',sans-serif;font-weight:770;letter-spacing:-.057em}
+.bw-revolut .bank-type{font-size:1.12em}
+.bw-n26{font-weight:465;letter-spacing:-.077em}.bw-n26 .bank-type{font-size:1.38em}
+.bw-bankinter{letter-spacing:-.06em;font-weight:820}
+.bw-bankinter:after{content:'';position:absolute;inset:-.27em -.3em -.18em -.25em;border-radius:4px;border:1px solid #fff9;border-bottom-color:transparent;border-left-color:transparent}
+.bw-openbank,.bw-ibercaja,.bw-evo,.bw-b100,.bw-abanca,.bw-trade{font-family:'DM Sans Variable',sans-serif}
+.bw-trade{letter-spacing:-.052em;font-weight:680}
+.bw-openbank .bank-sign{transform:rotate(-30deg)}
+.bw-evo{font-weight:885;letter-spacing:.08em}
+.bw-evo:after{content:'Banco';font-size:.6em;letter-spacing:.005em;font-weight:580;align-self:end}
+.bw-abanca{letter-spacing:.012em;font-weight:790}
+.bw-myinvestor .bank-type{font-weight:655}.bw-myinvestor .bank-type::first-letter{font-weight:830}
+.bw-b100{font-weight:920;letter-spacing:-.083em}.bw-b100 .bank-type{font-size:1.22em}
+.bw-wizink{font-size-adjust:.52;letter-spacing:-.065em;font-weight:725}
+.bw-amex .bank-type{max-width:5.9em;text-align:center;line-height:.96;font-weight:855;letter-spacing:-.03em}
+.bw-wise{font-style:italic;letter-spacing:-.067em;font-weight:840}
+.bw-bunq{font-weight:550;letter-spacing:-.01em}
+.bw-citi{font-size-adjust:.59;font-weight:600;letter-spacing:-.063em}
+.bw-citi::before{content:'';position:absolute;inset:-.09em .03em auto .24em;height:.67em;border-top:.09em solid #fd6862;border-radius:50%}
+.bw-barclays{font-family:Georgia,serif;font-size-adjust:.42;letter-spacing:-.015em}
+.bw-custom{gap:.46em;font-size:19px}
+.bank-letter{width:1.65em;height:1.65em;display:inline-grid;place-items:center;flex:none;background:#fff2;color:white;border:1px solid #fff3;border-radius:50%;font-weight:715;letter-spacing:-.04em}
+@media(max-width:540px){.bank-word.compact{font-size:14px}}

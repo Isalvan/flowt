@@ -1,0 +1,36 @@
+.private-plot{background:var(--quiet);border-radius:14px;display:grid;place-items:center;place-content:center;gap:8px;font-size:14px;color:var(--muted)}
+.plot{position:relative;cursor:crosshair;outline-offset:3px;touch-action:pan-y;max-width:100%;border-radius:8px}
+.plot>svg{display:block;overflow:visible}
+.plot text{fill:var(--muted);font:500 11.5px 'DM Sans Variable',sans-serif;font-variant-numeric:tabular-nums}
+.plot-tooltip{z-index:5;pointer-events:none;position:absolute;display:grid;gap:4px;padding:12px 14px;border:1px solid var(--line);background:var(--raised);border-radius:11px;box-shadow:var(--shadow);font-size:12px;color:var(--muted);max-width:184px;animation:appear .12s}
+.plot-tooltip strong{color:var(--ink);font-size:13px}
+.plot-tooltip strong .money{display:block;font-size:16px;margin-top:1px}
+.donut-wrap{display:flex;align-items:center;justify-content:space-between;gap:clamp(12px,1.35vw,22px);min-width:0;container-type:inline-size}
+.donut{position:relative;flex:0 1 46%;min-width:105px;max-width:235px;container-type:inline-size}
+.donut svg{width:100%;height:auto;overflow:visible}
+.donut circle{transition:stroke-width .2s,opacity .2s;cursor:pointer}
+.donut-center{position:absolute;inset:23% 14%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;line-height:1.2;text-align:center;pointer-events:none}
+.donut-center span,.donut-center small{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);font-size:clamp(10px,6.8cqi,13px)}
+.donut-center strong{font-family:var(--display);letter-spacing:-.04em;font-size:clamp(10px,9.8cqi,23px);font-weight:780}
+.donut-list{flex:1;display:grid;gap:2px;min-width:0}
+.donut-list button,.dots span{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--body);line-height:1.4;min-width:0}
+.donut-list button{border-radius:7px;min-height:31px;justify-content:flex-start;padding:4px;margin:0 -4px;letter-spacing:-.01em}
+.donut-list button:hover,.donut-list button:focus-visible{background:var(--hover)}
+.donut-list button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.donut-list button strong{margin-left:auto;color:var(--ink);font-weight:645;letter-spacing:-.02em}
+.donut-list i,.dots i{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
+.dots{display:flex;align-items:center;flex-wrap:wrap;gap:15px}
+.dots span{font-size:12.5px;color:var(--muted);gap:6px}
+.month-bars{display:flex;align-items:stretch;justify-content:space-between;gap:8px;height:215px;background:repeating-linear-gradient(to top,transparent 0 calc(25% - 1px),var(--rule) calc(25% - 1px) 25%) top/100% calc(100% - 29px) no-repeat;padding-top:4px}
+.month-bars button{height:100%;display:flex;flex:1;gap:10px;justify-content:flex-end;flex-direction:column;border-radius:10px 10px 0 0}
+.month-bars button:hover,.month-bars [aria-pressed=true]{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.month-bars button span{flex:1;display:flex;justify-content:center;align-items:flex-end;gap:4px;width:100%}
+.month-bars button i{border-radius:6px 6px 1px 1px;background:var(--chart);width:29%;max-width:34px}
+.month-bars button i+i{background:#ee996a}
+.month-bars button small{text-transform:capitalize}
+@media(max-width:600px){.donut-wrap{gap:15px}.donut-list button{font-size:12.5px;gap:7px}.plot text{font-size:11px}.plot-tooltip{max-width:145px}.donut-list{gap:0}.month-bars{gap:3px;height:180px}}
+
+@media(max-width:480px){
+ .plot-tooltip{font-size:11.5px;padding:8px 9px;gap:2px;max-width:55%}
+ .plot-tooltip strong .money{font-size:14px}
+}

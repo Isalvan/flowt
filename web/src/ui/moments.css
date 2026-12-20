@@ -1,0 +1,24 @@
+.money-current{position:fixed;inset:0;width:100%;height:100%;z-index:140;pointer-events:none;stroke:var(--chart);stroke-linecap:round;fill:none;overflow:visible}
+.current-trail,.current-spark{animation-name:wallet-spark;stroke-dasharray:.17 1.2;opacity:0;animation:wallet-flight .82s cubic-bezier(.39,.01,.26,1) .06s both}
+.current-spark{stroke-dasharray:.008 1.4;stroke:#e6eeff;filter:drop-shadow(0 0 3px #245dff) drop-shadow(0 0 7px #437aff)}
+@keyframes wallet-flight{0%{stroke-dashoffset:.18;opacity:0}15%,80%{opacity:1}100%{stroke-dashoffset:-1;opacity:0}}
+.toast.settlement{color:var(--ink);background:var(--raised);border:1px solid var(--line);padding:10px 8px 10px 15px;border-radius:20px;gap:15px;overflow:hidden}
+.settlement-copy{display:grid;gap:3px;overflow-wrap:anywhere;min-width:0}
+.settlement-copy small{color:var(--muted);font-size:12px}
+.route-ends{display:flex;align-items:center;gap:3px}.route-ends i{display:flex;align-items:center;justify-content:center;position:relative;width:38px;color:var(--chart)}
+.toast.achievement{color:#fff;background:#0c1e44;min-height:96px;padding-left:122px}
+.achievement small{color:#c4d2ec}
+.signal-coast{position:absolute;inset:0 auto 0 0;width:124px;mask-image:linear-gradient(90deg,black 72%,transparent);background:url('/cobalto-noche.webp') right center/auto 120px no-repeat}
+.signal-coast i{position:absolute;right:50px;top:calc(50% - 28px);width:92px;height:53px;transform:translate(50%,-50%);background:radial-gradient(closest-side,#fff5caaa,#ffbf6433 62%,transparent);mix-blend-mode:screen}
+@media(prefers-reduced-motion:no-preference){
+ .route-ends i::after{content:'';position:absolute;border-radius:50%;height:6px;width:6px;left:0;background:#fff;box-shadow:0 0 4px 2px #4e77fb;animation:arc-spark .8s var(--flow) .08s both}
+ .route-ends .mark:last-child{animation:land-spark .45s var(--settle) .7s both}
+ .signal-coast i{animation:goal-light 1.86s var(--flow) .25s both}
+ .wallet-main>strong{animation:amount-arrive .4s var(--settle)}
+}
+@keyframes arc-spark{0%{opacity:0;transform:translateX(-4px)}20%,75%{opacity:1}100%{opacity:0;transform:translateX(38px)}}
+@keyframes land-spark{45%{transform:scale(1.19)}}
+@keyframes goal-light{0%,100%{opacity:.22;scale:1}30%,65%{opacity:1;scale:1.6}54%{opacity:.6;scale:1}}
+@media(max-width:480px){.toast.settlement{gap:7px}.route-ends i{width:24px}.toast.achievement{padding-left:94px}.signal-coast{left:-22px}}
+
+@keyframes wallet-spark{0%{stroke-dashoffset:.008;opacity:0}10%,86%{opacity:1}100%{stroke-dashoffset:-1;opacity:0}}

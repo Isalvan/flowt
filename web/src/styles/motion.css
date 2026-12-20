@@ -1,0 +1,69 @@
+:root{
+ --settle:cubic-bezier(.2,.72,.19,1);
+ --flow:cubic-bezier(.4,0,.2,1);
+ --quick:145ms;--move:340ms;--slow:590ms;
+}
+.page-pending{animation:appear .14s .2s backwards}
+@media(prefers-reduced-motion:no-preference){
+ .workspace .view{animation:none}
+ .view>:not(.overview){animation:rise-in var(--move) var(--settle) backwards}
+ .overview>.balance-hero{animation:rise-in 400ms var(--settle) backwards}
+ .overview-grid>.panel{animation:rise-in 415ms var(--settle) 60ms backwards}
+ .overview-grid>.panel:nth-child(2){animation-delay:95ms}
+ .overview-grid>.panel:nth-child(n+3){animation-delay:140ms}
+ .hero-money:not(:has(.masked-total)){animation:amount-arrive 370ms var(--settle) backwards}
+ .hero-upper .icon-btn svg,.workspace:not(:has(.coast)) .theme-switch svg{animation:icon-switch 305ms var(--settle)}
+ .hero-stat i,.header-create .btn svg,.row>.mark,.row>.service,.text-link>.lucide-arrow-right,.row>.lucide-chevron-right,.wallet-bottom .lucide-chevron-right,.quick-add svg{transition:transform 240ms var(--settle)}
+ .nav-item[aria-current=page] svg{animation:nav-arrive .32s var(--settle)}
+ .sidebar .nav-item[aria-current=page]{animation:nav-tint var(--move) var(--settle)}
+ .brand:hover>svg{animation:brand-sail .58s var(--settle)}
+ .wallet-grid{animation:rise-in var(--move) var(--settle) 80ms backwards}
+ .progress-track>i,.balance-stack{transform-origin:0 50%;animation:fill-track var(--slow) var(--settle) 130ms backwards}
+ .progress-track>i{transition:width var(--slow) var(--settle)}
+ .balance-stack button{transition:width var(--slow) var(--settle),opacity var(--quick)}
+ .dialog{animation-duration:var(--move);animation-timing-function:var(--settle)}
+ .scrim{animation-duration:225ms}
+ .menu{transform-origin:var(--radix-dropdown-menu-content-transform-origin);animation:menu-in 185ms var(--settle)}
+ .menu[data-state=closed]{animation:menu-in 115ms ease-in reverse}
+ .toast{animation:toast-up var(--move) var(--settle) backwards}
+ .toast .lucide-circle-check path,.toast .lucide-circle-check-big path,.badge .lucide-check path{stroke-dasharray:32;animation:draw-check 470ms var(--flow) 95ms backwards}
+ .form>.note.error,.toast.error svg:first-child{animation:check-field 320ms var(--flow)}
+ .revision-change,.distribution-preview{animation:rise-in 275ms var(--settle)}
+ .revision-head>svg{transition:transform var(--move) var(--settle)}
+ .switch{transition:background .22s}
+ .switch>span{transition:transform .28s var(--settle)}
+ .plot-wipe{transform-origin:0 50%;animation:fill-track 900ms cubic-bezier(.27,.1,.18,1) .14s backwards}
+ .plot-fill{animation:appear 500ms ease .34s backwards}
+ .plot .plot-end{transform-origin:50% 50%;transform-box:fill-box;animation:mark-point 405ms var(--settle) .8s backwards}
+ .plot-end>circle:first-child{transform-origin:50% 50%;transform-box:fill-box;animation:mark-pulse 910ms var(--flow) .88s}
+ .donut circle{animation:ring-fill 460ms var(--settle) backwards}
+ .month-bars i{transform-origin:50% 100%;animation:bar-in 495ms var(--settle) backwards;animation-delay:inherit}
+ .month-bars button span{animation-delay:inherit}
+ .btn:not(:disabled):active,.icon-btn:not(:disabled):active,.quick-add:active{transform:scale(.966);transition-duration:85ms}
+ .quick-add:active svg{transform:rotate(32deg)}
+ @media(hover:hover){
+  .text-link:hover>.lucide-arrow-right,.row:hover>.lucide-chevron-right,.wallet-main:hover .lucide-chevron-right{transform:translateX(3px)}
+  .hero-stat.expense:hover i{transform:translate(1.5px,-1.5px) scale(1.08)}
+  .hero-stat.income:hover i{transform:translate(-1.5px,1.5px) scale(1.08)}
+  .hero-stat.net:hover i,.header-create .btn:hover svg{transform:scale(1.1)}
+  button.row:hover>.service,button.row:hover>.mark{transform:translateY(-1px) scale(1.035)}
+ }
+}
+@media(max-width:600px) and (prefers-reduced-motion:no-preference){
+ .dialog:is(.wide,.narrow,.large),.dialog{animation-duration:355ms;animation-timing-function:var(--settle)}
+}
+@keyframes rise-in{from{transform:translateY(9px);opacity:0}to{transform:none;opacity:1}}
+@keyframes amount-arrive{from{transform:translateY(6px);opacity:.2}to{transform:translateY(0);opacity:1}}
+@keyframes icon-switch{from{transform:rotate(-50deg) scale(.65);opacity:.2}to{transform:none;opacity:1}}
+@keyframes brand-sail{0%,100%{transform:none}36%{transform:translate(2px,-2px) rotate(3deg)}72%{transform:translate(1px,1px) rotate(-2deg)}}
+@keyframes nav-arrive{from{opacity:.6;transform:translateY(2px) scale(.9)}to{opacity:1;transform:none}}
+@keyframes nav-tint{from{box-shadow:inset 0 0 0 6px var(--paper)}to{box-shadow:inset 0 0 0 0 transparent}}
+@keyframes fill-track{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes menu-in{from{opacity:0;transform:scale(.97) translateY(-3px)}to{opacity:1;transform:none}}
+@keyframes toast-up{from{opacity:0;transform:translate(-50%,13px) scale(.97)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes draw-check{from{stroke-dashoffset:32}to{stroke-dashoffset:0}}
+@keyframes check-field{0%,100%{translate:0}20%{translate:-4px}45%{translate:3px}70%{translate:-1.5px}}
+@keyframes mark-point{from{opacity:0;transform:scale(.1)}to{opacity:1;transform:none}}
+@keyframes mark-pulse{0%,100%{transform:scale(1);opacity:1}72%{transform:scale(2);opacity:0}}
+@keyframes ring-fill{from{stroke-dasharray:0 1000}}
+@keyframes bar-in{from{transform:scaleY(0)}to{transform:scaleY(1)}}
