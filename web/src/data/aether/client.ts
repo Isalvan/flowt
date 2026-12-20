@@ -187,3 +187,25 @@ export async function getAllPages<T>(path: string, query: Query = {}, maxPages =
   }
   return items;
 }
+
+/** Envío multipart (imágenes): misma sesión y CSRF que `apiRequest`, sin Content-Type propio. */
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  await ensureCsrfCookie();
+  const xsrf = readXsrfCookie();
+  let response: Response;
+  try {
+    response = await fetch(buildUrl(path), {
+      method: 'POST', credentials: 'include', body: form,
+      headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}) },
+    });
+  } catch {
+    throw new ApiError(0, 'No se pudo conectar con el servidor de Flowt.');
+  }
+  const body = await parse(response);
+  if (!response.ok) {
+    const data = (body && typeof body === 'object' ? body : {}) as { message?: unknown; errors?: unknown };
+    const errors = data.errors && typeof data.errors === 'object' ? data.errors as Record<string, string[]> : {};
+    throw new ApiError(response.status, typeof data.message === 'string' && data.message ? data.message : defaultMessage(response.status), errors, body);
+  }
+  return body as T;
+}

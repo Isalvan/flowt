@@ -1,4 +1,5 @@
 import {useState} from 'react'
+import {remote} from '../data/aether/writes'
 import {Plus,Trash2} from 'lucide-react'
 import type {Movement,Book,ExplicitRule} from '../domain/model'
 import {active,bankWallets,defaultWallet,linked,toMoney,walletName} from '../domain/common'
@@ -25,7 +26,8 @@ export function Conversion({id}:{id:string}){
   const edit=(index:number,patch:Partial<Entry>)=>setEntries(entries.map((e,i)=>i===index?{...e,...patch}:e))
   const hasLinks=linked(b,id).length>0
   return <Form submit={expense?'Convertir en gasto':'Convertir en ingreso'} disabled={!!error} onSubmit={async()=>{
-    await commit(d=>{const m=change(d);delete m.suggestion;if(m.kind==='income')delete m.subscriptionId},'Movimiento convertido y saldos actualizados')
+    await commit(d=>{const m=change(d);delete m.suggestion;if(m.kind==='income')delete m.subscriptionId},'Movimiento convertido y saldos actualizados',false,
+      remote.convert(m,expense&&!cash?wallet:undefined,mode==='custom'?result?.distribution?.allocations.map(a=>({walletId:a.walletId,amount:a.amount})):undefined))
     closeDialog()
   }}>
     <p className="body-copy"><strong>{m.concept} · {money(m.amount)}</strong><br/>{expense?'Se revertirá el ingreso, incluidas sus aportaciones y las deudas amortizadas.':'Se devolverá el cargo a '+walletName(b,m.walletId)+' y se registrará el ingreso.'}</p>

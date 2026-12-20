@@ -1,4 +1,5 @@
 import {useState} from 'react'
+import {remote} from '../data/aether/writes'
 import {ArrowRightLeft,ArrowUpRight,Check,ChartNoAxesCombined,ChevronRight,ClipboardCheck,CreditCard,Handshake,History,Landmark,Link2,PenLine,PiggyBank,Plus,Repeat2,RotateCcw,ShieldCheck,Tag,Target,Trash2,Undo2} from 'lucide-react'
 import {openDialog,closeDialog,commit,message,useBook,go,change,useApp} from '../store'
 import {createMovement,editWallet,transferFunds} from '../actions'
@@ -42,7 +43,7 @@ function Retire({walletId}:{walletId:string}){
   try{apply(temp)}catch(e){error=message(e)}
   const deltas=temp.wallets.filter(x=>x.id!==walletId&&x.balance!==b.wallets.find(y=>y.id===x.id)?.balance)
   return <Form submit="Retirar cartera" variant="danger" disabled={!!error} onSubmit={async()=>{
-    await commit(apply,'Cartera guardada en Inactivas');closeDialog(true)
+    await commit(apply,'Cartera guardada en Inactivas',false,remote.retire(walletId,manual,assume||undefined));closeDialog(true)
   }}>
     <Note tone="neutral">Podrás restaurar «{w.name}» desde Inactivas. Sus movimientos se conservan. La redistribución del saldo y la deuda no se deshará al restaurarla.</Note>
     {w.balance>0&&<><Metric label="Saldo por redistribuir" value={<Money cents={w.balance}/>}/>
@@ -66,7 +67,7 @@ function TopUp({id}:{id:string}){
   let error=''
   try{topUp(temp,id)}catch(e){error=message(e)}
   const w=b.wallets.find(w=>w.id===id)!,next=temp.wallets.find(w=>w.id===id)!
-  return <Form submit="Cubrir diferencia" disabled={!!error} onSubmit={async()=>{await commit(book=>topUp(book,id),'Saldo mínimo recuperado');closeDialog()}}>
+  return <Form submit="Cubrir diferencia" disabled={!!error} onSubmit={async()=>{await commit(book=>topUp(book,id),'Saldo mínimo recuperado',false,remote.topUp(id));closeDialog()}}>
     {error?<Note tone="warn">{error}</Note>:<><Metric label="Importe del préstamo" value={<Money cents={next.balance-w.balance}/>}/><div className="inset">
       <KV label="Prestamista">{walletName(b,next.debt?.lenderId)}</KV>
       <KV label={'Nuevo saldo de '+w.name}><Money cents={next.balance}/></KV>
@@ -113,7 +114,7 @@ export default function WalletDetail({id}:{id:string}){
     {debt&&<div className="inset flow"><h3>Deuda con {debt.lenderName}</h3>
       <KV label="Pendiente"><Money cents={debt.amount}/></KV>
       <small>{debt.installment?'Se devolverán '+money(debt.installment)+' por nómina.':'Se devolverá con las aportaciones a esta cartera.'}</small>
-      <Button icon={Undo2} disabled={!debt.canReverse} onClick={()=>confirmDialog('¿Devolver la deuda pendiente?','Se devolverán '+money(debt.amount)+' a '+debt.lenderName+'. El saldo de '+w.name+' quedará en '+money(w.balance-debt.amount)+'.',()=>commit(book=>reverseDebt(book,id),'Deuda devuelta'),'Devolver',false)}>Devolver ahora</Button>
+      <Button icon={Undo2} disabled={!debt.canReverse} onClick={()=>confirmDialog('¿Devolver la deuda pendiente?','Se devolverán '+money(debt.amount)+' a '+debt.lenderName+'. El saldo de '+w.name+' quedará en '+money(w.balance-debt.amount)+'.',()=>commit(book=>reverseDebt(book,id),'Deuda devuelta',false,remote.settleDebt(id)),'Devolver',false)}>Devolver ahora</Button>
     </div>}
     {w.kind==='bank'&&<Row title="Categorías asociadas" description={cats.map(c=>c.name).join(' · ')||'Ninguna'} icon={<Mark icon={Tag}/>} onClick={()=>openDialog('Categorías de '+w.name,<LinkedCategories w={w}/>)} arrow/>}
     {w.kind==='subscriptions'&&<LinkButton onClick={()=>go('suscripciones')}>Gestionar las cuotas que alimentan esta cartera</LinkButton>}

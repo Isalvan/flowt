@@ -4,6 +4,7 @@ import { ensure,uid } from '../domain/common'
 import {demo,localGoogle,localPass} from './catalog'
 import {createSample} from './seed'
 import * as aether from './aether/service'
+import type {Remote} from './aether/writes'
 
 /** Puerto de datos. El servicio real identifica la cuenta por cookie, nunca por el correo del cliente. */
 export interface Version {id:string;version:number;book:Book}
@@ -14,7 +15,7 @@ export interface Security {
 }
 export interface DataService {
   load(a:Account):Promise<Version>
-  update(a:Account,version:number,op:Operation):Promise<Version>
+  update(a:Account,version:number,op:Operation,remote?:Remote):Promise<Version>
   watch(a:Account,refresh:()=>void):()=>void
   history(a:Account):Promise<Version>
 }
@@ -114,7 +115,7 @@ const online:DataService={
 const backend:DataService={
   load:a=>aether.loadBook(a),
   history:a=>aether.loadBook(a,true),
-  update:(a,version,op)=>aether.updateBook(a,version,op),
+  update:(a,version,op,remote)=>aether.updateBook(a,version,op,remote),
   watch(a,refresh){
     const stop=aether.watchBook(refresh)
     const stopDevice=watchDevice(a,refresh)
@@ -199,7 +200,7 @@ export async function signOutService(){
   await api('/auth/logout','POST',{removeDevice:true})
 }
 export async function readTicket(account:Account,file:File):Promise<Ticket>{
-  ensure(!aether.aetherEnabled,'El lector de tickets todavía no está conectado con el servidor.')
+  if(aether.aetherEnabled&&isOnlineAccount(account))return aether.scanReceipt(file)
   const form=new FormData();form.append('file',file)
   ensure(isOnlineAccount(account),'El lector no está disponible en la demo.')
   return api<Ticket>('/tickets/read','POST',form)

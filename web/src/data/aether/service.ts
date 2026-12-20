@@ -5,9 +5,10 @@
  * y se rechazan con un aviso claro; solo se guardan los ajustes y las preferencias. Así el
  * navegador nunca calcula ni sube saldos: los cálculos siguen siendo los del servidor.
  */
-import type {Account, Book, Settings} from '../../domain/model'
-import {api, ApiError, getAllPages, onUnauthorized} from './client'
+import type {Account, Book, Settings, Ticket} from '../../domain/model'
+import {api, ApiError, apiUpload, getAllPages, onUnauthorized} from './client'
 import {toBook, toConnection, type ApiConnection, type ApiReviewHistoryItem, type ApiSnapshot} from './book'
+import {looksOf, planWrites, runSteps, UnsupportedWrite, type Looks, type Remote, type WriteContext} from './writes'
 import type {ApiApplication, ApiBank, ApiBankEmail, ApiCategory, ApiSettings, ApiSubscription, ApiTransaction, ApiUser, ApiWallet} from './types'
 
 export const aetherEnabled = import.meta.env.VITE_DATA_SOURCE === 'api'
@@ -85,7 +86,7 @@ export async function signOut(): Promise<void> {
 }
 
 /** Ajustes que solo existen en este dispositivo (la API no los guarda). */
-type DeviceOnly = Pick<Settings, 'reference' | 'horizon' | 'readReports' | 'savedFilters' | 'recentNames' | 'notifications'> & Pick<Book, 'dismissedServices' | 'ignoredPrices'>
+type DeviceOnly = Pick<Settings, 'reference' | 'horizon' | 'readReports' | 'savedFilters' | 'recentNames' | 'notifications'> & Pick<Book, 'dismissedServices' | 'ignoredPrices'> & {looks?: Looks}
 const deviceKey = (id: string) => 'flowt.aether.device.' + id
 function readDevice(id: string): Partial<DeviceOnly> {
   try { return JSON.parse(localStorage.getItem(deviceKey(id)) ?? '{}') as Partial<DeviceOnly> }
@@ -93,7 +94,8 @@ function readDevice(id: string): Partial<DeviceOnly> {
 }
 function writeDevice(id: string, b: Book) {
   const {reference, horizon, readReports, savedFilters, recentNames, notifications} = b.settings
-  const value: DeviceOnly = {reference, horizon, readReports, savedFilters, recentNames, notifications, dismissedServices: b.dismissedServices, ignoredPrices: b.ignoredPrices}
+  const looks = looksOf(b, readDevice(id).looks ?? {wallets: {}, categories: {}})
+  const value: DeviceOnly = {reference, horizon, readReports, savedFilters, recentNames, notifications, dismissedServices: b.dismissedServices, ignoredPrices: b.ignoredPrices, looks}
   localStorage.setItem(deviceKey(id), JSON.stringify(value))
 }
 
@@ -132,47 +134,64 @@ async function snapshot(all: boolean): Promise<ApiSnapshot> {
 export interface Loaded {id: string; version: number; book: Book}
 let version = 0
 let current: Loaded | undefined
+let context: WriteContext = {categoryCodes: new Map(), subscriptionCategories: new Map(), receipts: new Set()}
+let complete = false
 
 export async function loadBook(a: Account, all = false): Promise<Loaded> {
   const data = await wrap(snapshot(all))
+  complete = all
+  context = {
+    categoryCodes: new Map(data.categories.map(c => [c.id, c.code])),
+    subscriptionCategories: new Map(data.subscriptions.map(s => [s.id, s.category])),
+    receipts: new Set(data.transactions.filter(t => t.receipt).map(t => t.id)),
+  }
   const local = readDevice(a.id)
   const previous = current?.id === a.id ? current.book : undefined
   const book = toBook(data, previous)
   Object.assign(book.settings, Object.fromEntries(Object.entries(local).filter(([k]) => k in book.settings)))
   if (local.dismissedServices) book.dismissedServices = local.dismissedServices
   if (local.ignoredPrices) book.ignoredPrices = local.ignoredPrices
+  for (const w of book.wallets) Object.assign(w, local.looks?.wallets[w.id] ?? {})
+  for (const c of book.categories) Object.assign(c, local.looks?.categories[c.id] ?? {})
   current = {id: a.id, version: ++version, book}
   return current
 }
 
-const PENDING = 'Esta acción todavía no está conectada con el servidor. Hazla desde la app actual o desde el asistente.'
-
-const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const UNSUPPORTED = 'Esta operación todavía no se puede hacer desde aquí. Hazla desde la app actual o desde el asistente.'
 
 /**
- * Aplica `op` sobre una copia y solo acepta cambios de ajustes y preferencias.
- * Cualquier otro cambio (movimientos, carteras…) se rechaza sin tocar el servidor.
+ * Aplica `op` sobre una copia para validar con las reglas de la pantalla y traduce el cambio a la API
+ * (`writes.ts`); con `remote`, la operación tiene su propia llamada y el diff de datos no se envía.
+ * Después se vuelve a leer todo: los saldos siempre son los del servidor.
  */
-export async function updateBook(a: Account, expected: number, op: (b: Book) => void): Promise<Loaded> {
-  if (!current || current.id !== a.id) current = await loadBook(a)
+export async function updateBook(a: Account, expected: number, op: (b: Book) => void, remote?: Remote): Promise<Loaded> {
+  if (!current || current.id !== a.id) current = await loadBook(a, complete)
   if (current.version !== expected) throw new AetherError('Los datos han cambiado. Revisa los cambios e inténtalo de nuevo.', 409)
-  const draft = structuredClone(current.book)
+  const before = current.book
+  const draft = structuredClone(before)
   op(draft)
-  const {settings: before, ...restBefore} = current.book
-  const {settings: after, ...restAfter} = draft
-  const {dismissedServices: _ds1, ignoredPrices: _ip1, ...dataBefore} = restBefore
-  const {dismissedServices: _ds2, ignoredPrices: _ip2, ...dataAfter} = restAfter
-  if (!sameJson(dataBefore, dataAfter)) throw new AetherError(PENDING, 501)
 
   const server: Record<string, unknown> = {}
-  if (after.period !== before.period) server.period_start = after.period === 'salary' ? 'payroll' : after.period
-  if (after.small !== before.small) server.small_purchase_threshold_minor = after.small
-  if (after.hours !== before.hours) server.weekly_hours = after.hours ?? null
-  if (Object.keys(server).length) await wrap(api.put(`${F}/settings`, server))
-  if (after.theme !== before.theme) await wrap(api.put('/api/v1/account/preferences', {theme: after.theme}))
+  if (draft.settings.period !== before.settings.period) server.period_start = draft.settings.period === 'salary' ? 'payroll' : draft.settings.period
+  if (draft.settings.small !== before.settings.small) server.small_purchase_threshold_minor = draft.settings.small
+  if (draft.settings.hours !== before.settings.hours) server.weekly_hours = draft.settings.hours ?? null
 
+  let steps: Awaited<ReturnType<typeof planWrites>> = []
+  if (!remote) {
+    try { steps = planWrites(before, draft, context) }
+    catch (e) { if (e instanceof UnsupportedWrite) throw new AetherError(UNSUPPORTED, 501); throw e }
+  }
   writeDevice(a.id, draft)
-  current = {id: a.id, version: ++version, book: draft}
+  try {
+    if (Object.keys(server).length) await wrap(api.put(`${F}/settings`, server))
+    if (draft.settings.theme !== before.settings.theme) await wrap(api.put('/api/v1/account/preferences', {theme: draft.settings.theme}))
+    if (remote) await wrap(remote())
+    else await wrap(runSteps(steps))
+  } finally {
+    // Aunque falle a medias, lo que sí se guardó tiene que verse.
+    if (remote || steps.length) current = await loadBook(a, complete)
+  }
+  if (!remote && !steps.length) current = {id: a.id, version: ++version, book: draft}
   return current
 }
 
@@ -190,4 +209,35 @@ export async function listConnections() {
 
 export async function revokeConnection(id: string): Promise<void> {
   await wrap(api.delete(`/api/v1/account/mcp-connections/${encodeURIComponent(id)}`))
+}
+
+interface ApiScan {
+  merchant: string; date: string; total_minor: number; currency: string
+  category: {id: string; label: string} | null
+  lines: {description: string; amount_minor: number}[]
+}
+
+/** Lee un ticket con el lector del servidor (Gemini). */
+export async function scanReceipt(file: File): Promise<Ticket> {
+  const form = new FormData()
+  form.append('image', await fitImage(file), 'ticket.jpg')
+  const {data} = await wrap(apiUpload<{data: ApiScan}>(`${F}/receipts/scan`, form))
+  return {
+    merchant: data.merchant, date: data.date, total: data.total_minor, currency: data.currency,
+    ...(data.category ? {categoryId: data.category.id} : {}),
+    lines: data.lines.map(l => ({description: l.description, amount: l.amount_minor, people: []})),
+    people: [],
+  }
+}
+
+/** El servidor acepta hasta 2 MB: las fotos grandes se reducen a JPEG de 1600 px como máximo. */
+async function fitImage(file: File): Promise<Blob> {
+  if (file.size <= 1_900_000 && /^image\/(jpeg|png|webp)$/.test(file.type)) return file
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale)
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new AetherError('No se puede leer esta imagen.'))), 'image/jpeg', 0.85))
 }

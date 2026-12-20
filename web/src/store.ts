@@ -4,6 +4,7 @@ import type {Account,Book,Settings} from './domain/model'
 import {uid, ensure, today} from './domain/common'
 import {device,isOnlineAccount,serviceFor,storedAccount,remember,signOutService,ServiceError,type Operation,type Security,type Version} from './data/service'
 import {aetherEnabled} from './data/aether/service'
+import type {Remote} from './data/aether/writes'
 import {demo} from './data/catalog'
 import {maskAmounts} from './ui/format'
 import {syncSubscriptions} from './domain/planning'
@@ -160,7 +161,11 @@ export async function unlock(){
   if(state.status==='ready'&&state.account?.id===a.id)afterUnlock?.()
 }
 let updates=Promise.resolve()
-export function commit(op:Operation,success?:string,transfer=false){
+/**
+ * Aplica una operación sobre el libro. Con aether-backend, `remote` es la llamada propia de las
+ * operaciones que el servidor calcula (traspasos, préstamos, retirar carteras…).
+ */
+export function commit(op:Operation,success?:string,transfer=false,remote?:Remote){
   const epoch=generation
   const run=async()=>{
     const {account,data,status}=state
@@ -171,7 +176,7 @@ export function commit(op:Operation,success?:string,transfer=false){
         op(b)
         // Con aether-backend las bajas y la reserva de cuotas las aplica el servidor.
         if(!aetherEnabled||!isOnlineAccount(account))syncSubscriptions(b)
-      })
+      },remote)
       if(epoch===generation&&state.status==='ready'){
         applyVersion(result)
         const previous=new Map(data.book.wallets.map(w=>[w.id,w]))

@@ -1,4 +1,5 @@
 import {useReceipt} from './useReceipt'
+import {remote} from '../data/aether/writes'
 import {useState} from 'react'
 import {ArrowLeftRight,Check,ChevronRight,Clock3,ExternalLink,Link2,Mail,PenLine,ReceiptText,Repeat,ScanLine,Sparkles,Tag,Trash2,Undo2,Wallet} from 'lucide-react'
 import {closeDialog,commit,change,openDialog,useApp,useBook} from '../store'
@@ -56,7 +57,7 @@ function Reassign({m}:{m:Movement}){
   const [id,setId]=useState(choices[0]?.id??'')
   const src=b.wallets.find(w=>w.id===m.walletId),dst=choices.find(w=>w.id===id)
   return <Form submit="Reasignar gasto" disabled={!dst||!src?.active} onSubmit={async()=>{
-    await commit(book=>reassignExpense(book,m.id,id),'Gasto reasignado');closeDialog()
+    await commit(book=>reassignExpense(book,m.id,id),'Gasto reasignado',false,remote.reassign(m.id,id));closeDialog()
   }}>
     <WalletSelect label="Nueva cartera" wallets={choices} value={id} onChange={setId}/>
     {!src?.active?<Note tone="error">Restaura la cartera anterior para poder devolverle el importe.</Note>:!dst?<Note>No hay otra cartera disponible.</Note>:

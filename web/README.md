@@ -19,13 +19,13 @@ npm run typecheck && npm test      # tipos y 105 pruebas
 
 ## Estado de la conexión con aether-backend
 
-**Fase 1 (hecha): lectura.** `src/data/aether/` carga carteras, categorías, movimientos, bancos, suscripciones, correos, revisiones, ajustes y conexiones, y los convierte al `Book` que usan las pantallas (`book.ts`, con pruebas en `tests/aether-book.test.ts`). Los saldos, repartos, deudas y compensaciones vienen calculados por el servidor; el navegador no recalcula ni sube dinero.
+**Lectura.** `src/data/aether/` carga carteras, categorías, movimientos, bancos, suscripciones, correos, revisiones, ajustes y conexiones, y los convierte al `Book` que usan las pantallas (`book.ts`, pruebas en `tests/aether-book.test.ts`). Los saldos, repartos, deudas y compensaciones vienen calculados por el servidor.
 
-- Se guardan en el servidor el tema (preferencias de la cuenta), el inicio del período, el umbral de compras pequeñas y las horas semanales.
-- Filtros guardados, horizonte de previsión y avisos leídos se quedan en este dispositivo.
-- El resto de operaciones (registrar o editar movimientos, carteras, traspasos, suscripciones, correos, tickets, categorías…) se rechazan con un aviso y no tocan nada.
-- El PIN sigue siendo local del dispositivo; el del backend (`/flowt/settings/pin`) aún no se usa.
-- Sin tiempo real: se refresca al volver a la pestaña y cada minuto.
-- Las suscripciones tienen su propio catálogo en la API (`streaming`, `musica`…); en pantalla se muestran con la categoría de gasto equivalente.
+**Escrituras.** Las pantallas siguen describiendo cada cambio como `commit(op)`. En modo API, `updateBook` aplica la operación sobre una copia (para validar con las reglas de la pantalla) y `writes.ts` traduce la diferencia a llamadas REST: movimientos nuevos, editados o anulados, retiradas de efectivo, ajustes, compensaciones, avisos descartados, carteras (crear, editar, orden, principal y remanente, reactivar), categorías y su cartera, suscripciones, bancos y saldo de referencia, correos aprobados o descartados, revisiones deshechas y accesos revocados. Los saldos nunca se envían: después de cada cambio se vuelve a leer todo. Pruebas en `tests/aether-writes.test.ts`.
 
-**Fase 2 (pendiente): escrituras.** Cada acción de `store.commit(...)` pasará a llamar a su endpoint REST (`POST /transactions`, `/wallets/{id}/loan`, `/mail/emails/{id}/approve`…) en vez de modificar el libro en el navegador. Después: PIN del backend, Reverb, lector de tickets y pantalla de consentimiento de MCP.
+Las operaciones que el servidor calcula con reglas propias pasan su llamada explícita (`remote` en `writes.ts`): traspasos, préstamos, retirar una cartera, cubrir el saldo mínimo, devolver una deuda, reasignar un gasto y convertir un movimiento.
+
+- Solo en este dispositivo: color e icono de carteras y categorías, filtros guardados, horizonte de previsión y avisos leídos.
+- El lector de tickets usa `POST /receipts/scan` (Gemini en el servidor; las fotos de más de 2 MB se reducen antes).
+- Pendiente: PIN del backend (sigue siendo local del dispositivo), tiempo real con Reverb (ahora refresca al volver a la pestaña y cada minuto) y pantalla de consentimiento de MCP.
+- Publicado bajo una subruta (`vite build --base=/nuevo/`) no registra el service worker, para no pisar el de otra app en la raíz.

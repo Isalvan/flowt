@@ -1,4 +1,5 @@
 import {useState} from 'react'
+import {remote} from '../data/aether/writes'
 import {ArrowDown,ArrowDownUp,ArrowLeftRight,Handshake,Info} from 'lucide-react'
 import {closeDialog,commit,message,useBook} from '../store'
 import {active,defaultWallet,ensure,toMoney,walletName} from '../domain/common'
@@ -33,7 +34,7 @@ export default function Transfer({from:initial,loan=false}:{from?:string;loan?:b
   const installment=Math.ceil(value/duration)
   const swap=()=>{setFrom(target.id);setTo(source.id)}
   return <Form submit={isLoan?'Confirmar préstamo':'Traspasar dinero'} disabled={!target||!!error||!amount} onSubmit={async()=>{
-    await commit(book=>apply(book),isLoan?'Préstamo registrado':'Traspaso realizado',true);closeDialog()
+    await commit(book=>apply(book),isLoan?'Préstamo registrado':'Traspaso realizado',true,source&&target?isLoan?remote.lend(source.id,target.id,value,duration):remote.transfer(source.id,target.id,value):undefined);closeDialog()
   }}>
     <Segmented<'loan'|'normal'> label="Tipo de traspaso" value={mode} onChange={setMode} options={[{key:'normal',name:'Traspaso',icon:ArrowLeftRight},{key:'loan',name:'Préstamo',icon:Handshake}]}/>
     <div className="transfer-selects"><WalletSelect value={source?.id??''} label="Desde" wallets={choices} onChange={setFrom}/>

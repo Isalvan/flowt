@@ -65,9 +65,9 @@ export function Coast(){
   return ()=>io.disconnect()
  },[])
  return <div ref={ref} className="coast" aria-hidden="true">
-  <div className="scene daypic"><img alt="" src="/cobalto-dia.webp"/></div>
-  <div className="scene dusk"><img alt="" src="/cobalto-ocaso.webp"/></div>
-  <div className="scene nightpic"><img alt="" src="/cobalto-noche.webp"/><i className="lamp"/></div>
+  <div className="scene daypic"><img alt="" src={import.meta.env.BASE_URL+'cobalto-dia.webp'}/></div>
+  <div className="scene dusk"><img alt="" src={import.meta.env.BASE_URL+'cobalto-ocaso.webp'}/></div>
+  <div className="scene nightpic"><img alt="" src={import.meta.env.BASE_URL+'cobalto-noche.webp'}/><i className="lamp"/></div>
   <div className="scene sky">
    <div className="skyline"><i className="sun-halo"/><i className="sun-disc"/><i className="moon-halo"/><i className="moon-disc"/></div>
    <i className="embers"/><i className="lamp-flash"/><i className="star-bloom"/>
