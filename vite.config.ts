@@ -95,7 +95,8 @@ export default defineConfig(({ mode }) => {
     environment: 'jsdom',
     setupFiles: './src/test/setup.tsx',
     // Playwright's end-to-end suite runs on its own (npm run test:e2e).
-    exclude: [...configDefaults.exclude, 'e2e/**', 'e2e-backend/**'],
+    // web/ es el front nuevo: tiene su propio package.json, configuración y pruebas.
+    exclude: [...configDefaults.exclude, 'e2e/**', 'e2e-backend/**', 'web/**'],
   },
   }
 })

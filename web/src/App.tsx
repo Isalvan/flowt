@@ -9,6 +9,7 @@ import {reviewCount} from './domain/reviews'
 import {priceAlerts} from './domain/planning'
 import {money,relative} from './ui/format'
 import {device,isOnlineAccount} from './data/service'
+import {aetherEnabled} from './data/aether/service'
 import Overview from './pages/Overview'
 import {PublicArea,LockScreen} from './pages/Access'
 import './styles/layout.css'
@@ -175,7 +176,8 @@ function Header({hasNotices}:{hasNotices:boolean}){
   </header>
 }
 function Workspace(){
-  const {page,query,syncError,conceal}=useApp(),book=useBook()
+  const {page,query,syncError,conceal,account}=useApp(),book=useBook()
+  const readOnly=aetherEnabled&&!!account&&isOnlineAccount(account)
   const [collapsed,setCollapsed]=useState(()=>localStorage.getItem('flowt.nav')==='compact')
   const mailCount=book.mail.filter(m=>m.status==='pending').length
   const notices=useMemo(()=>!!(mailCount||book.revisions.some(r=>r.issue&&!r.answer)||priceAlerts(book).length||reviewCount(book)),[book,mailCount])
@@ -190,6 +192,7 @@ function Workspace(){
       {!standalone&&<Header hasNotices={notices}/>}
       <main id="content" tabIndex={-1}>
         {!standalone&&<div className="mobile-title"><h1>{titles[page]}</h1><div id="mobile-context"/></div>}
+        {readOnly&&<Note tone="neutral">Conectado a tus datos reales en modo consulta. Los cambios todavía se hacen desde la app actual o el asistente.</Note>}
         {syncError&&<Note tone="error" action={<Button onClick={()=>void refresh()} size="sm">Reintentar</Button>}>{syncError}</Note>}
         <Boundary key={page}><DeferredView source={view} fallback={<div className="page-pending"><Loading/></div>}><div className="view">{view}</div></DeferredView></Boundary>
       </main>

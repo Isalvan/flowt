@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useState} from 'react'
 import {ArrowLeft,CircleCheck,CircleAlert,Eye,Link2,LogOut,RefreshCw,ShieldCheck,X} from 'lucide-react'
-import {connector,endpoint,isOnlineAccount,type SubscriptionRequest} from '../data/service'
+import {connector,hasService,isOnlineAccount,type SubscriptionRequest} from '../data/service'
 import {fail,go,logout,message,notify,useAccount,useApp} from '../store'
 import {Brand} from '../ui/icons'
 import {Badge,Button,KV,LinkButton,Loading,Note} from '../ui/kit'
@@ -106,7 +106,7 @@ export default function Consent(){
         <LinkButton arrow={false} onClick={()=>go('resumen')}><ArrowLeft size={15}/>Volver a Flowt</LinkButton>
       </div>
 
-      {!endpoint?(
+      {!hasService?(
         <div className="flow consent-state">
           <div className="consent-badge"><Link2 size={26}/></div>
           <div>

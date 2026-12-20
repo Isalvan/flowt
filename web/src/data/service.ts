@@ -3,6 +3,7 @@ import type { Account, Book, Connection, Ticket } from '../domain/model'
 import { ensure,uid } from '../domain/common'
 import {demo,localGoogle,localPass} from './catalog'
 import {createSample} from './seed'
+import * as aether from './aether/service'
 
 /** Puerto de datos. El servicio real identifica la cuenta por cookie, nunca por el correo del cliente. */
 export interface Version {id:string;version:number;book:Book}
@@ -20,7 +21,9 @@ export interface DataService {
 export const endpoint=(import.meta.env.VITE_FLOWT_API??'').trim().replace(/\/$/,'')
 export const assistantURL=(import.meta.env.VITE_FLOWT_CONNECTOR??'').trim()
 export const hasReviews=import.meta.env.VITE_FLOWT_REVIEWS!=='false'
-export const isOnlineAccount=(a:Account)=>a.mode!=='demo'&&!!endpoint
+/** Hay un servicio real detrás: el antiguo de `/book` o aether-backend (`VITE_DATA_SOURCE=api`). */
+export const hasService=!!endpoint||aether.aetherEnabled
+export const isOnlineAccount=(a:Account)=>a.mode!=='demo'&&hasService
 export class ServiceError extends Error {
   status:number
   constructor(message:string,status=0){super(message);this.status=status}
@@ -108,11 +111,26 @@ const online:DataService={
     return ()=>{stop();sub.close()}
   }
 }
-export const serviceFor=(a:Account)=>isOnlineAccount(a)?online:local
+const backend:DataService={
+  load:a=>aether.loadBook(a),
+  history:a=>aether.loadBook(a,true),
+  update:(a,version,op)=>aether.updateBook(a,version,op),
+  watch(a,refresh){
+    const stop=aether.watchBook(refresh)
+    const stopDevice=watchDevice(a,refresh)
+    return ()=>{stop();stopDevice()}
+  }
+}
+export const serviceFor=(a:Account)=>!isOnlineAccount(a)?local:aether.aetherEnabled?backend:online
 const sessionKey='flowt.account'
 export const remember=(a?:Account)=>localStorage.setItem(sessionKey,a?(isOnlineAccount(a)?'service':a.id):'signed-out')
 export const storedAccount=async():Promise<Account|undefined>=>{
   const id=localStorage.getItem(sessionKey)
+  if(aether.aetherEnabled){
+    if(id===demo.id)return demo
+    if(id==='signed-out')return undefined
+    return aether.currentAccount()
+  }
   if(endpoint&&(!id||id==='service')){
     try{return await api<Account>('/session')}
     catch(e){if(!(e instanceof ServiceError)||e.status!==401)throw e;return undefined}
@@ -121,6 +139,7 @@ export const storedAccount=async():Promise<Account|undefined>=>{
   if(!endpoint)return [localPass,localGoogle].find(a=>a.id===id)
 }
 export async function passwordLogin(username:string,password:string){
+  if(aether.aetherEnabled)return aether.passwordSignIn(username,password)
   if(endpoint)return api<Account>('/auth/password','POST',{username,password})
   if(!navigator.onLine)throw new ServiceError('No hay conexión. Vuelve a intentarlo cuando recuperes la red.')
   const now=Date.now(),key='flowt.login.limit'
@@ -142,6 +161,17 @@ declare global {
   }}
 }
 export async function googleLogin(purpose:'login'|'recover'):Promise<Account>{
+  if(aether.aetherEnabled){
+    const intent=purpose==='login'?'login':'reauth'
+    if(window.FlowtNative){
+      const {token}=await window.FlowtNative.google(purpose)
+      return aether.googleTokenSignIn(token,intent)
+    }
+    // En la web el backend lleva a Google y vuelve aquí con la sesión abierta.
+    localStorage.removeItem(sessionKey)
+    location.assign(aether.googleRedirectUrl(intent))
+    return new Promise<Account>(()=>{})
+  }
   if(!endpoint)return localGoogle
   if(window.FlowtNative){
     const {token}=await window.FlowtNative.google(purpose)
@@ -163,14 +193,20 @@ export async function googleLogin(purpose:'login'|'recover'):Promise<Account>{
     window.addEventListener('message',receive)
   })
 }
+/** Cierra la sesión en el servidor que corresponda. */
+export async function signOutService(){
+  if(aether.aetherEnabled){await aether.signOut();return}
+  await api('/auth/logout','POST',{removeDevice:true})
+}
 export async function readTicket(account:Account,file:File):Promise<Ticket>{
+  ensure(!aether.aetherEnabled,'El lector de tickets todavía no está conectado con el servidor.')
   const form=new FormData();form.append('file',file)
   ensure(isOnlineAccount(account),'El lector no está disponible en la demo.')
   return api<Ticket>('/tickets/read','POST',form)
 }
 export const connector={
-  list:()=>api<Connection[]>('/connections'),
+  list:()=>aether.aetherEnabled?aether.listConnections():api<Connection[]>('/connections'),
   request:(id:string)=>api<SubscriptionRequest>('/connections/request/'+encodeURIComponent(id)),
   resolve:(id:string,allow:boolean,write:boolean)=>api<{redirect?:string}>('/connections/request/'+encodeURIComponent(id),'POST',{allow,write}),
-  revoke:(id:string)=>api<void>('/connections/'+encodeURIComponent(id),'DELETE')
+  revoke:(id:string)=>aether.aetherEnabled?aether.revokeConnection(id):api<void>('/connections/'+encodeURIComponent(id),'DELETE')
 }

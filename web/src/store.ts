@@ -2,7 +2,8 @@ import {useEffect,useSyncExternalStore} from 'react'
 import type {ReactNode} from 'react'
 import type {Account,Book,Settings} from './domain/model'
 import {uid, ensure, today} from './domain/common'
-import {device,isOnlineAccount,serviceFor,storedAccount,remember,api,ServiceError,type Operation,type Security,type Version} from './data/service'
+import {device,isOnlineAccount,serviceFor,storedAccount,remember,signOutService,ServiceError,type Operation,type Security,type Version} from './data/service'
+import {aetherEnabled} from './data/aether/service'
 import {demo} from './data/catalog'
 import {maskAmounts} from './ui/format'
 import {syncSubscriptions} from './domain/planning'
@@ -106,7 +107,7 @@ async function loadUnlocked(a:Account,epoch:number){
   if(generation!==epoch)return
   ensure(v.id===a.id,'La sesión ha cambiado. Vuelve a identificarte.')
   applyVersion(v,{status:'ready',history:isOnlineAccount(a)?'idle':'ready',lockPrompt:false,verification:false,error:undefined,afterUnlock:undefined})
-  if(v.book.subscriptions.some(s=>s.cancelOn&&s.cancelOn<=today()))await commit(()=>{})
+  if(!(aetherEnabled&&isOnlineAccount(a))&&v.book.subscriptions.some(s=>s.cancelOn&&s.cancelOn<=today()))await commit(()=>{})
 }
 export async function signIn(a:Account,recovered=false){
   stopWatching()
@@ -132,7 +133,7 @@ export async function logout(keepRoute=false){
   const a=state.account
   if(a&&isOnlineAccount(a)){
     if(window.FlowtNative)await window.FlowtNative.unregisterNotifications()
-    await api('/auth/logout','POST',{removeDevice:true})
+    await signOutService()
   }
   ++generation;stopWatching();remember()
   patch({status:'public',account:undefined,data:undefined,security:undefined,panels:[],toast:undefined,lockPrompt:false,afterUnlock:undefined,verification:false,error:undefined,conceal:false,history:'idle'})
@@ -168,7 +169,8 @@ export function commit(op:Operation,success?:string,transfer=false){
     try{
       const result=await serviceFor(account).update(account,data.version,b=>{
         op(b)
-        syncSubscriptions(b)
+        // Con aether-backend las bajas y la reserva de cuotas las aplica el servidor.
+        if(!aetherEnabled||!isOnlineAccount(account))syncSubscriptions(b)
       })
       if(epoch===generation&&state.status==='ready'){
         applyVersion(result)
@@ -180,7 +182,7 @@ export function commit(op:Operation,success?:string,transfer=false){
         if(goals.length||source)notify(success??'Saldo actualizado',false,{source,destinations,goals})
         else if(success)notify(success)
       }
-    }catch(e){if(e instanceof ServiceError&&e.status===409)await refresh();throw e}
+    }catch(e){if((e as {status?:number})?.status===409)await refresh();throw e}
     finally{if(epoch===generation)patch({busy:false})}
   }
   const task=updates.then(run)
@@ -215,7 +217,7 @@ export function useHistory(enabled=true){
 function onTick(){
   if(today()===state.day)return
   patch({day:today()})
-  if(state.status==='ready'&&state.data?.book.subscriptions.some(s=>s.cancelOn&&s.cancelOn<=today()))change(()=>{})
+  if(state.status==='ready'&&!(aetherEnabled&&state.account&&isOnlineAccount(state.account))&&state.data?.book.subscriptions.some(s=>s.cancelOn&&s.cancelOn<=today()))change(()=>{})
 }
 setInterval(onTick,30000)
 window.addEventListener('online',()=>void refresh())

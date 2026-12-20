@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useState} from 'react'
 import {Copy,Link2,RefreshCw,ShieldCheck} from 'lucide-react'
-import {assistantURL,connector,endpoint,hasReviews,isOnlineAccount} from '../../data/service'
+import {assistantURL,connector,hasService,hasReviews,isOnlineAccount} from '../../data/service'
 import type {Connection} from '../../domain/model'
 import {Revisions} from '../../features/Revisions'
 import {commit,fail,message,notify,useAccount,useBook} from '../../store'
@@ -92,7 +92,7 @@ export function ConnectionsTab(){
         </div>
       ):demo?(
         <Note tone="neutral">El conector para asistentes no está disponible en el modo demo. Entra con tu cuenta real cuando el servicio esté configurado.</Note>
-      ):!endpoint?(
+      ):!hasService?(
         <Note tone="neutral">No hay un servidor de Flowt configurado en este entorno. Configura el servicio y la dirección del conector para usar esta función.</Note>
       ):(
         <Note tone="neutral">El conector para asistentes no está configurado en este servidor.</Note>

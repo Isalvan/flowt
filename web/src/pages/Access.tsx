@@ -2,8 +2,9 @@ import {DeferredView,lazyView} from '../ui/DeferredView'
 import {useEffect,useRef,useState} from 'react'
 import {ArrowLeft,ArrowRight,BookOpen,Calculator,Check,ChevronRight,Clock3,Eye,EyeOff,Fingerprint,FlaskConical,KeyRound,LockKeyhole,Moon,ShieldCheck,Sun,UserRound} from 'lucide-react'
 import {demo,localGoogle} from '../data/catalog'
-import {endpoint,googleLogin,passwordLogin,device,isOnlineAccount} from '../data/service'
+import {hasService,googleLogin,passwordLogin,device,isOnlineAccount} from '../data/service'
 import {checkPin,setPin,verifyDevice} from '../data/security'
+import {aetherEnabled} from '../data/aether/service'
 import {cancelUnlock,fail,go,logout,notify,patch,resetDemo,signIn,toggleTheme,unlock,useApp} from '../store'
 import {Brand,Mark} from '../ui/icons'
 import {Amount,Button,Field,IconButton,Input,LinkButton,Loading,Note,Row,useTask} from '../ui/kit'
@@ -51,7 +52,7 @@ export function LockScreen(){
       <Button autoFocus disabled={t.loading} onClick={()=>{t.setError('');setReset(false)}}>Conservar la demo</Button>
       <Button variant="danger-soft" loading={t.loading} onClick={()=>void t.run(resetDemo)}>Borrar cambios y restablecer</Button>
     </div>:!lockPrompt?<Button variant="primary" className="full" onClick={()=>patch({lockPrompt:true})}>Desbloquear</Button>:
-    recover?<div className="flow full">{!endpoint&&<Note tone="neutral">Verificación de prueba en este dispositivo.</Note>}
+    recover?<div className="flow full">{!hasService&&<Note tone="neutral">Verificación de prueba en este dispositivo.</Note>}
       <Button variant="primary" onClick={google} loading={t.loading}>Verificar con Google</Button>
       <Button onClick={()=>setRecover(false)}>Volver</Button></div>:
     <form className="form full" onSubmit={e=>{e.preventDefault();void send()}}>
@@ -98,9 +99,9 @@ function Login(){
         <div><h1>{mode==='google'?'Elige una cuenta':mode==='password'?'Acceso con contraseña':target?'Conecta tu cuenta':'Entra en Flowt'}</h1>
         <p>{target?'Inicia sesión para revisar los permisos solicitados.':mode==='google'?'Prueba el acceso de Google con identidades ficticias.':mode==='password'?'Solo para la cuenta habilitada.':'Tus carteras, tus gastos y tus próximos meses.'}</p></div>
         {mode==='main'&&<div className="flow">
-          <Button size="lg" loading={t.loading} onClick={()=>endpoint?void enter(()=>googleLogin('login')):changeMode('google')}><span className="google-g">G</span>Continuar con Google</Button>
+          <Button size="lg" loading={t.loading} onClick={()=>hasService?void enter(()=>googleLogin('login')):changeMode('google')}><span className="google-g">G</span>Continuar con Google</Button>
           <Button size="lg" icon={KeyRound} onClick={()=>changeMode('password')}>Usuario y contraseña</Button>
-          {!endpoint&&<small>Entorno local con accesos de prueba. Los datos son ficticios.</small>}
+          {!hasService&&<small>Entorno local con accesos de prueba. Los datos son ficticios.</small>}
           {!target&&<><div className="auth-separator">o</div><Button size="lg" variant="primary" icon={FlaskConical} onClick={()=>void enter(async()=>demo)}>Probar la demo</Button></>}
         </div>}
         {mode==='google'&&<div className="list">
@@ -108,9 +109,9 @@ function Login(){
           <Row icon={<Mark icon={UserRound} color="#c67642"/>} title="Usuario sin acceso" description="sin.acceso@ejemplo.test" arrow onClick={()=>t.setError('Esta cuenta no tiene autorización para acceder a Flowt.')}/>
         </div>}
         {mode==='password'&&<form className="form" onSubmit={e=>{e.preventDefault();void enter(()=>passwordLogin(username,password))}}>
-          <Input label="Usuario" required autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)}/>
+          <Input label={aetherEnabled?'Correo electrónico':'Usuario'} type={aetherEnabled?'email':'text'} required autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)}/>
           <Input label="Contraseña" type="password" required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/>
-          {!endpoint&&<Note tone="neutral"><strong>Cuenta de prueba</strong><br/>Usuario <code>mar</code> · Contraseña <code>costa2026</code></Note>}
+          {!hasService&&<Note tone="neutral"><strong>Cuenta de prueba</strong><br/>Usuario <code>mar</code> · Contraseña <code>costa2026</code></Note>}
           <Button type="submit" variant="primary" size="lg" loading={t.loading}>Entrar</Button></form>}
         {t.alert}
         {mode!=='main'&&<LinkButton arrow={false} onClick={()=>changeMode('main')}>Volver</LinkButton>}
