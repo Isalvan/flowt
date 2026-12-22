@@ -2,8 +2,7 @@ name: Flowt Android
 
 # Builds the Android app from the same web build as Hosting.
 # - Pull requests that touch the app: compile check only (no secrets needed).
-# - main and manual runs: a signed APK published as the "android" pre-release, so the
-#   phone can download <repo>/releases/tag/android and install it.
+# - firebase: the APK is built but no longer published; the "android" pre-release now comes from main (VPS version).
 #
 # Repository secrets (Settings → Secrets and variables → Actions), see docs/ANDROID.md:
 #   GOOGLE_SERVICES_JSON        contents of google-services.json for androidAppId (flowt.config.json)
@@ -12,9 +11,9 @@ name: Flowt Android
 
 on:
   push:
-    branches: [main]
+    branches: [firebase]
   pull_request:
-    branches: [main]
+    branches: [firebase]
     paths:
       - 'android/**'
       - 'capacitor.config.ts'

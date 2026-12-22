@@ -3,7 +3,7 @@ name: Rules tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [firebase]
   workflow_dispatch:
 
 permissions:
