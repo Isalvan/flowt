@@ -2,7 +2,8 @@ name: Firebase Hosting PR
 
 on:
   pull_request:
-    branches: [main]
+    # Also PRs stacked on other branches (the backend migration ones), so each gets its preview.
+    branches: [main, 'claude/**']
 
 permissions:
   contents: read
