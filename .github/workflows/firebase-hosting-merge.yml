@@ -2,7 +2,7 @@ name: Firebase Hosting production
 
 on:
   push:
-    branches: [main]
+    branches: [firebase]
   workflow_dispatch:
 
 permissions:
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/firebase'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment:
