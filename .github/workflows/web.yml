@@ -5,7 +5,7 @@ on:
   pull_request:
     paths: ['web/**', '.github/workflows/web.yml']
   push:
-    branches: [main, vps]
+    branches: [main]
     paths: ['web/**', '.github/workflows/web.yml']
 
 permissions:

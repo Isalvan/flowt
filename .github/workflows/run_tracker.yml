@@ -36,6 +36,10 @@ jobs:
         if: steps.config.outputs.ready == 'true'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
+          # GitHub solo lanza los cron desde la rama por defecto (main, versión del VPS),
+          # pero el tracker escribe en Firestore: se ejecuta el código de la rama firebase.
+          # Borrar este workflow cuando se apague Firebase.
+          ref: firebase
           persist-credentials: false
 
       - name: Set up Python

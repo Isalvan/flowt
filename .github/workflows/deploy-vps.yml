@@ -1,0 +1,92 @@
+# main es la versión del VPS: valida el front en cada PR y, en cada push a main,
+# lo publica en flowt.aetherhub.es a través de deploy-hook (ver aether-backend/deploy/vps).
+# La versión Firebase vive en la rama firebase y se despliega desde allí.
+name: Flowt en el VPS
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('flowt-pr-{0}', github.event.pull_request.number) || 'deploy-vps-site' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SITE: flowt
+  # Config web pública de Firebase (flowt-63536): la validación y el modo demo la siguen usando.
+  VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+  VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+  VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+  VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+  VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+  VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+  # aether-backend. Valores públicos (acaban en el bundle). No se usan los vars del
+  # repo para estos porque siguen siendo los de la versión Firebase.
+  VITE_DATA_BACKEND: api
+  VITE_API_BASE_URL: https://api.aetherhub.es
+  VITE_REVERB_APP_KEY: ${{ vars.VITE_REVERB_APP_KEY }}
+  VITE_REVERB_HOST: api.aetherhub.es
+  VITE_REVERB_PORT: '443'
+  VITE_REVERB_SCHEME: https
+  VITE_AETHER_HUB_URL: https://hub.aetherhub.es
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - name: Validar y compilar
+        uses: ./.github/actions/validate-frontend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 3
+
+  desplegar:
+    needs: validar
+    # Apagado hasta que la variable de repositorio VPS_DEPLOY_ENABLED valga "true";
+    # a mano (workflow_dispatch) se puede lanzar siempre desde main.
+    if: >-
+      github.ref == 'refs/heads/main' && (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'push' && vars.VPS_DEPLOY_ENABLED == 'true')
+      )
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: https://flowt.aetherhub.es
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Configurar SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Subir el build
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          tar -czf - -C dist . \
+            | ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+                "$VPS_USER@$VPS_HOST" "site $SITE $GITHUB_SHA"
+      - if: always()
+        run: rm -f ~/.ssh/deploy_key
