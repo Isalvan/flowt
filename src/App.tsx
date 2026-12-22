@@ -46,7 +46,6 @@ import { ApiBanksProvider } from './context/api/ApiBanksProvider';
 import { ApiCategoriesProvider } from './context/api/ApiCategoriesProvider';
 import { isApiBackend } from './api/backend';
 import { ApiError } from './api/client';
-import { gmailReturnResult } from './utils/mailSettings';
 import { loginWithPassword, logoutApi, startGoogleLogin, useApiSession } from './api/session';
 // The app always starts locked, so the PIN modal is on the critical path: keep it in the entry chunk.
 import { PinModal } from './components/common/PinModal';
