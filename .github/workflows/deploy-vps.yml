@@ -26,15 +26,6 @@ env:
   VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
   VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
   VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
-  # aether-backend. Valores públicos (acaban en el bundle). No se usan los vars del
-  # repo para estos porque siguen siendo los de la versión Firebase.
-  VITE_DATA_BACKEND: api
-  VITE_API_BASE_URL: https://api.aetherhub.es
-  VITE_REVERB_APP_KEY: ${{ vars.VITE_REVERB_APP_KEY }}
-  VITE_REVERB_HOST: api.aetherhub.es
-  VITE_REVERB_PORT: '443'
-  VITE_REVERB_SCHEME: https
-  VITE_AETHER_HUB_URL: https://hub.aetherhub.es
 
 jobs:
   validar:
@@ -44,8 +35,21 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           persist-credentials: false
-      - name: Validar y compilar
+      # Las pruebas corren sin las variables del backend (cubren ambos modos por su cuenta).
+      - name: Validar
         uses: ./.github/actions/validate-frontend
+      - name: Compilar en modo API
+        run: npm run build
+        env:
+          # aether-backend. Valores públicos (acaban en el bundle). No se usan los vars
+          # del repo para estos porque siguen siendo los de la versión Firebase.
+          VITE_DATA_BACKEND: api
+          VITE_API_BASE_URL: https://api.aetherhub.es
+          VITE_REVERB_APP_KEY: ${{ vars.VITE_REVERB_APP_KEY }}
+          VITE_REVERB_HOST: api.aetherhub.es
+          VITE_REVERB_PORT: '443'
+          VITE_REVERB_SCHEME: https
+          VITE_AETHER_HUB_URL: https://hub.aetherhub.es
       - uses: actions/upload-artifact@v4
         with:
           name: dist
