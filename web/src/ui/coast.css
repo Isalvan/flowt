@@ -1,0 +1,104 @@
+.coast{position:absolute;inset:0;pointer-events:none;z-index:-3;isolation:isolate}
+.coast .scene{position:absolute;inset:0 0 auto auto;aspect-ratio:3}
+.scene img,.marine{display:block;width:100%;height:auto;max-width:none}
+.scene .lamp{position:absolute;left:86.25%;top:26.6%;transform:translate(-50%,-50%);width:10%;aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,#fff5c7aa 1%,#ffb44d66 24%,#ff933300 100%);mix-blend-mode:screen;opacity:.4}
+:is([data-theme=dark],.tide-overlay) .scene.daypic,.coast .scene.nightpic,.dusk,.sky,.theme-switch svg:first-child{display:none}
+:is([data-theme=dark],.tide-overlay) .scene.nightpic,:is([data-theme=dark],.tide-overlay) .theme-switch svg:first-child{display:block}
+:is([data-theme=dark],.tide-overlay) .theme-switch svg:last-child{display:none}
+:is([data-theme=dark],.tide-overlay) .marine{--sail:#ffedc8}
+.tide-overlay{position:absolute;inset:0 auto auto 0;width:100%;background:var(--bg);color:var(--ink);pointer-events:none;user-select:none;z-index:135;mask-mode:alpha;mask-repeat:no-repeat;will-change:mask-position}
+.tide-content{max-width:1200px;margin:0 auto}
+.tide-overlay .sidebar *,.tide-overlay .view *:not(.marine *){animation:none!important;transition:none!important}
+.changing .workspace .scene,.changing .workspace .theme-switch svg{display:block}
+
+.changing .scene{display:block}
+.changing .nightpic{opacity:var(--sky-blue)}
+.changing .dusk{opacity:var(--sky-dusk)}
+.changing .lamp{visibility:hidden}
+.changing .scene.daypic:before,.changing .scene.nightpic:before{content:"";position:absolute;inset:0}
+.changing .daypic:before{background:radial-gradient(circle at 64.7% 16.25%,#c7d9fc 0 5.85%,transparent 8.9%);opacity:var(--sky-cover-sun)}
+.changing .nightpic:before{background:radial-gradient(circle at 64.5% 16.25%,#001a40 0 6.4%,transparent 10%);opacity:var(--sky-cover-moon)}
+.changing .skyline{position:absolute;inset:0;clip-path:polygon(0 0,100% 0,100% 33%,81% 34%,79% 36%,76% 40%,73.5% 42%,73% 44%,70% 45.4%,67.5% 44.9%,65.7% 46.1%,60.3% 45.35%,58% 47.7%,55.5% 47.7%,53% 49.4%,49.3% 49.2%,48.3% 49.9%,46% 52.3%,42% 55%,35% 60.6%,0 60.6%)}
+.sky i{position:absolute;transform:translate(-50%,-50%);border-radius:50%;aspect-ratio:1;pointer-events:none}
+.sun-disc,.sun-halo{left:var(--sky-sx);top:var(--sky-sy);opacity:var(--sky-sun)}
+.moon-disc,.moon-halo{left:var(--sky-mx);top:var(--sky-my);opacity:var(--sky-moon)}
+.sun-disc{width:5.68%;background:linear-gradient(to bottom,#fffcf4,#ffe5a7)}
+.moon-disc{width:6.01%;background:radial-gradient(closest-side at 60% 48%,#fff5de,#fff0cf)}
+.sun-halo{width:24%;background:radial-gradient(closest-side,#fff3b48c 6%,#ffb35066 32%,#ff802500)}
+.moon-halo{width:18%;background:radial-gradient(closest-side,#fff8e43b 20%,#fff6e01a 41%,transparent)}
+.embers{left:53%;top:48.6%;width:31%;height:28%;opacity:var(--sky-embers);mix-blend-mode:screen;background:radial-gradient(closest-side,#ffd18296 2%,#ff8b4222 48%,transparent)}
+.lamp-flash{left:86.25%;top:26.6%;width:11%;opacity:var(--sky-flash);background:radial-gradient(closest-side,#fffbe4ac 1%,#ffb14e59 24%,#ff933300 100%);mix-blend-mode:screen}
+.sky .star-bloom{width:100%;height:100%;top:50%;left:50%;border-radius:0;opacity:var(--sky-stars);background:radial-gradient(circle at 55.8% 12.3%,#fff 0 .11%,#f4f4ff4a .24%,transparent .66%),radial-gradient(circle at 48.5% 22%,#fff 0 .14%,#f4f4ff4a .25%,transparent .72%),radial-gradient(circle at 78.9% 9%,#fff 0 .09%,transparent .4%),radial-gradient(circle at 72% 17.4%,#fff 0 .1%,transparent .41%),radial-gradient(circle at 94.7% 14.8%,#fff 0 .14%,#f4f4ff4a .26%,transparent .7%),radial-gradient(circle at 59.3% 35.6%,#fff 0 .1%,transparent .4%)}
+.changing .theme-switch{position:relative;overflow:hidden}
+.changing .workspace .theme-switch svg{display:block;position:absolute;transition:none;animation:none}
+.changing .theme-switch svg:first-child{transform:translateY(var(--sky-rise)) rotate(var(--sky-angle));opacity:var(--sky-onlight)}
+.changing .theme-switch svg:last-child{transform:translateY(var(--sky-fall)) rotate(var(--sky-angle));opacity:var(--sky-onmoon)}
+.changing .tide-overlay .theme-switch{color:color-mix(in srgb,#ffd697 calc(var(--sky-stars) * 100%),var(--ink))}
+.changing .nav,.changing .add{transition:none}
+
+.ripple{opacity:.42}
+.glider{offset-path:path("M915 202 C1110 162 1220 245 1405 244 S1630 161 1732 122 S1870 100 1950 108 S2140 210 2260 139");offset-distance:60%;offset-rotate:0deg;offset-anchor:0 0}
+.glider.distant{offset-path:path("M875 232 C1115 240 1298 289 1460 257 S1630 196 1750 131 S1910 82 1990 109 S2150 132 2255 106");offset-distance:51%}
+.gull-bank,.outer-wing,.inner-wing{transform-origin:0 4px;transform-box:view-box}
+@supports not (offset-path:path("M0 0L1 1")){.glider{transform:translate(1732px,112px)}.glider.distant{transform:translate(1580px,204px)}}
+@media(prefers-reduced-motion:no-preference){
+ .coast .lamp{animation:lit 6.8s ease-in-out infinite}
+ .cruise{animation:sail 42s ease-in-out infinite alternate}
+ .hull{animation:bob 4.2s ease-in-out infinite}
+ .glider{animation:gull-passage 126s linear infinite;animation-delay:-75.6s}
+ .glider.distant{animation-delay:-64s}
+ .gull-bank{animation:gull-bank 15s ease-in-out infinite}
+ .distant .gull-bank{animation-duration:18.3s;animation-delay:-6.2s}
+ .outer-wing{animation:gull-port 12.4s ease-in-out infinite}
+ .inner-wing{animation:gull-starboard 12.4s ease-in-out infinite}
+ .distant :is(.outer-wing,.inner-wing){animation-delay:-5.6s;animation-duration:14s}
+ .ripple{animation:sparkle 2.85s ease-in-out infinite}
+ .coast.still *{animation-play-state:paused!important}
+}
+@keyframes lit{0%,52%,100%{opacity:.04}66%{opacity:.82}75%{opacity:.34}82%{opacity:.46}}
+@keyframes sail{from{transform:translate(-20px,0)}to{transform:translate(184px,-23px) scale(.81)}}
+@keyframes bob{0%,100%{transform:rotate(-1deg)}50%{transform:translateY(3px) rotate(2deg)}}
+@keyframes gull-passage{
+  0%{offset-distance:0%;opacity:0}
+  13%{opacity:0}
+  28%,95%{opacity:1}
+  100%{offset-distance:100%;opacity:0}
+}
+@keyframes gull-bank{
+ 0%,100%{transform:rotate(-2deg)}
+ 45%{transform:rotate(3deg)}
+ 76%{transform:rotate(1deg)}
+}
+@keyframes gull-port{
+ 0%,52%,100%{transform:rotate(-3deg)}
+ 25%{transform:rotate(2deg)}
+ 66%{transform:rotate(6deg)}
+ 78%{transform:rotate(-2deg)}
+}
+@keyframes gull-starboard{
+ 0%,52%,100%{transform:rotate(1deg)}
+ 25%{transform:rotate(-3deg)}
+ 66%{transform:rotate(-6deg)}
+ 78%{transform:rotate(2deg)}
+}
+@keyframes sparkle{0%,100%{transform:scaleX(.2);opacity:.06}45%{transform:translate(14px,1px) scaleX(.95);opacity:.81}}
+@media(max-width:760px){.coast .scene{width:auto;height:87%;right:-2%;transform:none}}
+@media(max-width:479px){.coast .scene{height:75%;right:-7%}}
+@media(max-width:383px){.coast .scene{height:71%;right:-8%}}
+@media(max-width:339px){.coast .scene{height:68%;right:-10%}}
+
+/* El cielo no deja ver el límite rectangular de ninguna de las tres placas. */
+.coast .scene{mask-image:linear-gradient(to right,transparent 0%,#000 26%)}
+@media(min-width:761px){.coast .scene{width:max(88%,735px);right:0;transform:translateY(min(0px,calc(clamp(117.6px,9.6vw,132px) - 42%)));mask-image:linear-gradient(90deg,transparent 1%,#000 35%)}}
+@media(min-width:761px) and (max-height:749px){.coast .scene{transform:translateY(min(0px,calc(112px - 39%)))}}
+
+/* En móvil aparecen a la derecha del importe. El fundido afecta al ave entera. */
+@media(max-width:620px) and (prefers-reduced-motion:no-preference){
+ .glider{animation-name:gull-passage-mobile}
+}
+@keyframes gull-passage-mobile{
+ 0%{offset-distance:0%;opacity:0}
+ 39%{opacity:0}
+ 50%,95%{opacity:1}
+ 100%{offset-distance:100%;opacity:0}
+}

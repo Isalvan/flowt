@@ -1,10 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { Layers, Download, Archive, RefreshCw, Tags, Plug, Landmark, ChevronLeft, ChevronRight, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Layers, Download, Archive, RefreshCw, Tags, Plug, Landmark, Mail, ChevronLeft, ChevronRight, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { PHONE_QUERY, useMediaQuery } from '../../hooks/useMediaQuery';
 import { BancosView } from './BancosView';
 import { CategoryHuchasView } from './CategoryHuchasView';
 import { ReviewHistoryView } from './ReviewHistoryView';
 import { ConnectionsView } from './ConnectionsView';
+import { CorreosBancoView } from './CorreosBancoView';
+import { mailSettingsAvailable } from '../../utils/mailSettings';
+import { type AjustesSection, currentRoute, navigateTo, onRouteChange } from '../../navigation/appRoute';
 import { SuscripcionesView } from '../suscripciones/SuscripcionesView';
 import { ExportView } from '../export/ExportView';
 import { usePrivacy } from '../../context/PrivacyContext';
@@ -40,7 +43,7 @@ interface AjustesOrchestratorProps {
   onOpenPreferences?: () => void;
 }
 
-type SubTab = 'suscripciones' | 'bancos' | 'exportar' | 'carteras_inactivas' | 'categorias' | 'revisiones' | 'conexiones';
+type SubTab = AjustesSection;
 
 interface SettingsRow {
   id: SubTab | 'preferencias';
@@ -77,9 +80,29 @@ export const AjustesOrchestrator: React.FC<AjustesOrchestratorProps> = ({
   // On a phone Ajustes opens on a list of sections, each one a screen of its own;
   // from a tablet up the sections stay as a row of tabs.
   const isPhone = useMediaQuery(PHONE_QUERY);
-  const [chosen, setChosen] = useState<SubTab | null>(null);
+  // Each section has its own address (/ajustes/bancos…); on a phone back returns to the list.
+  // Coming back from Google's consent screen lands on the bank-email settings.
+  const [chosen, setChosen] = useState<SubTab | null>(() => {
+    const route = currentRoute();
+    return route?.tab === 'ajustes' ? route.section : null;
+  });
   const subTab: SubTab | null = chosen ?? (isPhone ? null : 'suscripciones');
-  const setSubTab = (tab: SubTab) => setChosen(tab);
+  const setSubTab = (tab: SubTab) => {
+    setChosen(tab);
+    navigateTo({ tab: 'ajustes', section: tab }, { stacked: isPhone });
+  };
+  const backToList = () => {
+    setChosen(null);
+    navigateTo({ tab: 'ajustes', section: null });
+  };
+  // While Ajustes is on screen: back/forward picks the section, and coming back to the tab
+  // with a section still open points the address at it (one step above the list on a phone).
+  useEffect(() => onRouteChange(route => { if (route.tab === 'ajustes') setChosen(route.section); }), []);
+  useEffect(() => {
+    if (chosen && currentRoute()?.tab === 'ajustes') navigateTo({ tab: 'ajustes', section: chosen }, { stacked: isPhone });
+    // Only when the tab is shown again: later changes already update the address themselves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const { formatCurrency } = usePrivacy();
   const recurringMovements = useMemo(() => [...new Map(
     [...chartMovements, ...olderMovements].map(m => [m.id, m]),
@@ -98,6 +121,7 @@ export const AjustesOrchestrator: React.FC<AjustesOrchestratorProps> = ({
         subtitle: inactiveWallets ? `${inactiveWallets} ${inactiveWallets === 1 ? 'oculta' : 'ocultas'}` : 'Ninguna oculta' },
     ] },
     { title: 'Automático', rows: [
+      ...(mailSettingsAvailable() ? [{ id: 'correos' as const, title: 'Correos del banco', icon: Mail, subtitle: 'Gmail y clave de Gemini' }] : []),
       { id: 'revisiones', title: 'Revisiones automáticas', icon: RefreshCw, subtitle: 'Qué cambió Flowt y cómo deshacerlo' },
       ...(onOpenPreferences ? [{ id: 'preferencias' as const, title: 'Preferencias', icon: SlidersHorizontal, subtitle: 'Periodo, cifra destacada y desbloqueo' }] : []),
     ] },
@@ -146,7 +170,7 @@ export const AjustesOrchestrator: React.FC<AjustesOrchestratorProps> = ({
       
       {/* Each section brings its own title, so the screen only needs the way back. */}
       {isPhone && subTab && (
-        <button type="button" onClick={() => setChosen(null)} className="-mb-2 -ml-1 inline-flex w-fit items-center gap-0.5 rounded-lg py-1 pr-2 text-sm font-bold text-brand-ink">
+        <button type="button" onClick={backToList} className="-mb-2 -ml-1 inline-flex w-fit items-center gap-0.5 rounded-lg py-1 pr-2 text-sm font-bold text-brand-ink">
           <ChevronLeft size={18} aria-hidden="true" /> Ajustes
         </button>
       )}
@@ -189,6 +213,7 @@ export const AjustesOrchestrator: React.FC<AjustesOrchestratorProps> = ({
             Carteras inactivas
           </button>
 
+          {mailSettingsAvailable() && <button type="button" onClick={() => setSubTab('correos')} aria-pressed={subTab === 'correos'} className="segmented-item"><Mail size={16} />Correos del banco</button>}
           <button onClick={() => setSubTab('conexiones')} aria-pressed={subTab === 'conexiones'} className="segmented-item"><Plug size={16} />Conexiones</button>
 
         </div>
@@ -202,6 +227,8 @@ export const AjustesOrchestrator: React.FC<AjustesOrchestratorProps> = ({
           <BancosView chartMovements={chartMovements} countMovimientosWithoutBank={countMovimientosWithoutBank} assignMovimientosWithoutBank={assignMovimientosWithoutBank} />
         ) : subTab === 'categorias' ? (
           <CategoryHuchasView userId={userId} huchas={huchas} demo={demo} />
+        ) : subTab === 'correos' ? (
+          <CorreosBancoView userId={userId} demo={demo} />
         ) : subTab === 'conexiones' ? (
           <ConnectionsView userId={userId} demo={demo} />
         ) : subTab === 'suscripciones' ? (

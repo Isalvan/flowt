@@ -2,10 +2,27 @@ import { useState, type FormEvent } from 'react';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../../firebase';
 import { FlowtLogo } from '../common/FlowtLogo';
+import { isApiBackend } from '../../api/backend';
+import { ApiError } from '../../api/client';
+import { loginWithPassword } from '../../api/session';
 
 export { MANUAL_LOGIN_PATH } from './manualLoginPath';
 // The hidden manual-access account lives in this installation's own Firebase project.
-const manualAccountEmail = () => `chati@${import.meta.env.VITE_FIREBASE_PROJECT_ID}.firebaseapp.com`;
+// With aether-backend it is an ordinary account with that same email (or VITE_MANUAL_ACCOUNT_EMAIL).
+const manualAccountEmail = () => (isApiBackend && import.meta.env.VITE_MANUAL_ACCOUNT_EMAIL)
+  || `chati@${import.meta.env.VITE_FIREBASE_PROJECT_ID}.firebaseapp.com`;
+
+/** Same messages for both backends. */
+const failureMessage = (cause: unknown): string => {
+  const code = cause instanceof ApiError
+    ? (cause.status === 429 || cause.status === 423 ? 'auth/too-many-requests' : cause.status === 0 ? 'auth/network-request-failed' : '')
+    : (cause as { code?: string }).code;
+  return code === 'auth/too-many-requests'
+    ? 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.'
+    : code === 'auth/network-request-failed'
+      ? 'No se pudo conectar. Comprueba tu conexión e inténtalo de nuevo.'
+      : 'Usuario o contraseña incorrectos.';
+};
 
 export function ManualLogin({ configured }: { configured: boolean }) {
   const [username, setUsername] = useState('');
@@ -23,16 +40,12 @@ export function ManualLogin({ configured }: { configured: boolean }) {
     }
     setPending(true);
     try {
-      await signInWithEmailAndPassword(auth, manualAccountEmail(), password);
+      if (isApiBackend) await loginWithPassword(manualAccountEmail(), password);
+      else await signInWithEmailAndPassword(auth, manualAccountEmail(), password);
       setPassword('');
       window.history.replaceState(null, '', '/');
     } catch (cause) {
-      const code = (cause as { code?: string }).code;
-      setError(code === 'auth/too-many-requests'
-        ? 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.'
-        : code === 'auth/network-request-failed'
-          ? 'No se pudo conectar. Comprueba tu conexión e inténtalo de nuevo.'
-          : 'Usuario o contraseña incorrectos.');
+      setError(failureMessage(cause));
     } finally {
       setPending(false);
     }

@@ -4,13 +4,38 @@ import { auth, db } from '../firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { signInWithGoogle } from '../native/googleSignIn';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { PinSaveError } from './pinErrors';
+import { isApiBackend } from '../api/backend';
+import { api, ApiError } from '../api/client';
+import { getApiSession, nativeGoogleReauth, startApiSession, startGoogleReauth, subscribeApiSession, takeGoogleReauthResult } from '../api/session';
+import { isNativeApp } from '../native/platform';
+import type { ApiSettings } from '../api/types';
+
+/**
+ * API mode: the server keeps the PIN hash (`/flowt/settings/pin`); nothing is hashed or
+ * stored in the browser. Changing or removing it needs the current PIN, so the last PIN
+ * verified in this tab is kept in memory only (never in storage).
+ */
+const watchApiUser = (callback: (uid: string | null) => void): (() => void) => {
+  startApiSession();
+  let last: string | null | undefined;
+  const emit = () => {
+    const { status, user } = getApiSession();
+    if (status === 'loading') return;
+    const uid = status === 'signed-in' ? user?.id ?? null : null;
+    if (uid !== last) { last = uid; callback(uid); }
+  };
+  emit();
+  return subscribeApiSession(emit);
+};
 
 interface PrivacyContextType {
   isLocked: boolean;
   hasPin: boolean;
-  /** False until the saved PIN has been read: till then nobody may offer to create one. */
-  pinReady: boolean;
+  /**
+   * False until the server (or Firestore) says whether this account has a PIN. Until then
+   * `hasPin` is only a placeholder, so screens must not offer "Crear PIN" yet.
+   */
+  pinStatusKnown: boolean;
   biometricAvailable: boolean;
   biometricEnabled: boolean;
   enableBiometric: () => Promise<boolean>;
@@ -24,6 +49,9 @@ interface PrivacyContextType {
   setPin: (pin: string) => Promise<void>;
   verifyAndUnlock: (pin: string) => Promise<boolean>;
   resetPinWithGoogle: () => Promise<boolean>;
+  /** Message for a failed "Restablecer con Google" that came back from a redirect (API mode). */
+  recoveryError: string | null;
+  clearRecoveryError: () => void;
   removePin: () => Promise<void>;
   formatCurrency: (value: number) => string;
   formatPlainCurrency: (value: number) => string;
@@ -70,13 +98,19 @@ async function hashPinLegacy(pin: string): Promise<string> {
 
 const PrivacyContext = createContext<PrivacyContextType | undefined>(undefined);
 
-export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+/**
+ * `demo`: the sample account. Its figures are made up, so it opens unlocked and the
+ * eye shows and hides them without asking for a PIN.
+ */
+export const PrivacyProvider: React.FC<{ children: React.ReactNode; demo?: boolean }> = ({ children, demo = false }) => {
   const [hasPin, setHasPin] = useState<boolean>(false);
-  const [pinReady, setPinReady] = useState<boolean>(false);
+  const [pinStatusKnown, setPinStatusKnown] = useState<boolean>(false);
   const [isLocked, setIsLocked] = useState<boolean>(true);
   const [isPinModalOpen, setIsPinModalOpen] = useState<boolean>(false);
   const [pinModalMode, setPinModalMode] = useState<'enter' | 'create' | 'confirm'>('enter');
   const [tempNewPin, setTempNewPin] = useState<string>('');
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const clearRecoveryError = useCallback(() => setRecoveryError(null), []);
   const [pinCallback, setPinCallback] = useState<((success: boolean) => void) | null>(null);
 
   const [memoryPin, setMemoryPin] = useState<string | null>(null);
@@ -89,7 +123,7 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const automaticAttempted = useRef(false);
   const requestVersion = useRef(0);
   const unlocked = useRef(false);
-  const authVersion = useRef(0);
+  const verifiedPin = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -153,40 +187,98 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
     
     // Clean sessionStorage when no user, handled in auth observer
 
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      requestVersion.current += 1;
-      const version = ++authVersion.current;
-      setPinReady(false);
-      if (user) {
-        setUserId(user.uid);
-        // A failed read is not "no PIN": offering to create one then overwrote the saved PIN.
-        // Keep trying, and keep "Crear PIN" hidden, until the settings document answers.
-        for (let attempt = 0; ; attempt++) {
+    if (isApiBackend) {
+      let settingsVersion = 0;
+      let disposed = false;
+      const unsub = watchApiUser(async (uid) => {
+        const version = ++settingsVersion;
+        requestVersion.current += 1;
+        verifiedPin.current = null;
+        automaticAttempted.current = false;
+        unlocked.current = false;
+        setIsLocked(true);
+        setHasPin(false);
+        setPinStatusKnown(!uid);
+        setIsPinModalOpen(false);
+        setPinCallback(null);
+        setTempNewPin('');
+        setRecoveryError(null);
+        setMemoryPin(null);
+        setMemorySalt(null);
+        setUserId(uid);
+        if (!uid) return;
+        const stale = () => disposed || version !== settingsVersion;
+        // Until the server answers we don't know whether there is a PIN, so keep asking
+        // (2 s, 4 s, ... up to 30 s) rather than guessing "no PIN" and offering to create one.
+        let data: ApiSettings | null = null;
+        for (let attempt = 0; data === null; attempt += 1) {
           try {
-            const snap = await getDoc(doc(db, 'settings', user.uid));
-            if (version !== authVersion.current) return;
-            const data = snap.exists() ? snap.data() : null;
-            if (data?.pin_hash) {
-              setHasPin(true);
-              setMemoryPin(data.pin_hash);
-              setMemorySalt(data.pin_salt || null);
-            } else {
-              setHasPin(false);
-              setMemoryPin(null);
-              setMemorySalt(null);
-            }
-            setPinReady(true);
-            return;
+            data = (await api.get<{ data: ApiSettings }>('/api/v1/flowt/settings')).data;
           } catch (e) {
-            console.error("Error fetching PIN settings", e);
-            if (version !== authVersion.current) return;
-            await new Promise(resolve => setTimeout(resolve, Math.min(30000, 1000 * 2 ** attempt)));
-            if (version !== authVersion.current) return;
+            if (stale()) return;
+            console.error('Error fetching PIN settings', e);
+            await new Promise(resolve => setTimeout(resolve, Math.min(30_000, 2_000 * 2 ** attempt)));
+            if (stale()) return;
           }
         }
+        if (stale()) return;
+        setHasPin(data.has_pin);
+        setPinStatusKnown(true);
+        const reauth = takeGoogleReauthResult();
+        if (reauth?.ok) {
+          // Back from "Restablecer con Google": the server lets us drop the PIN once, without it.
+          try {
+            await api.delete('/api/v1/flowt/settings/pin');
+          } catch (e) {
+            if (stale()) return;
+            console.error('Error resetting PIN:', e);
+            setRecoveryError('No se pudo verificar la identidad.');
+            setPinModalMode('enter');
+            setIsPinModalOpen(true);
+            return;
+          }
+          if (stale()) return;
+          biometrics.disableBiometric(uid);
+          setHasPin(false);
+          unlocked.current = true;
+          setIsLocked(false);
+          setPinModalMode('create');
+          setTempNewPin('');
+          setPinCallback(null);
+          setIsPinModalOpen(true);
+        } else if (reauth) {
+          setRecoveryError(reauth.message);
+          setPinModalMode('enter');
+          setIsPinModalOpen(true);
+        }
+      });
+      return () => { disposed = true; settingsVersion += 1; unsub(); };
+    }
+
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      requestVersion.current += 1;
+      if (user) {
+        setUserId(user.uid);
+        setPinStatusKnown(false);
+        try {
+          const docRef = doc(db, 'settings', user.uid);
+          const snap = await getDoc(docRef);
+          if (snap.exists() && snap.data().pin_hash) {
+            setHasPin(true);
+            setMemoryPin(snap.data().pin_hash);
+            setMemorySalt(snap.data().pin_salt || null);
+          } else {
+            loadFromSession();
+          }
+        } catch (e) {
+          console.error("Error fetching PIN settings", e);
+          loadFromSession();
+        }
+        setPinStatusKnown(true);
       } else {
         setUserId(null);
         setHasPin(false);
+        setPinStatusKnown(true);
         setMemoryPin(null);
         setMemorySalt(null);
         sessionStorage.removeItem('flowt-security-pin');
@@ -195,10 +287,36 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     });
 
-    return () => { authVersion.current += 1; unsub(); };
+    return () => unsub();
   }, []);
 
+  const loadFromSession = () => {
+    const activePin = sessionStorage.getItem('flowt-security-pin');
+    const activeSalt = sessionStorage.getItem('flowt-pin-salt');
+    if (activePin) {
+      setHasPin(true);
+      setMemoryPin(activePin);
+      setMemorySalt(activeSalt || null);
+    } else {
+      setHasPin(false);
+    }
+  };
+
+  // Entering the demo unlocks it; leaving it locks again, like a fresh start.
+  const wasDemo = useRef(false);
+  useEffect(() => {
+    if (demo === wasDemo.current) return;
+    wasDemo.current = demo;
+    requestVersion.current += 1;
+    verifiedPin.current = null;
+    setIsPinModalOpen(false);
+    setPinCallback(null);
+    unlocked.current = demo;
+    setIsLocked(!demo);
+  }, [demo]);
+
   const lock = useCallback(() => {
+    verifiedPin.current = null;
     automaticAttempted.current = true;
     requestVersion.current += 1;
     unlocked.current = false;
@@ -206,6 +324,12 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   const openUnlockModal = useCallback((callback?: (success: boolean) => void, options?: { pinOnly?: boolean }) => {
+    if (demo) {
+      unlocked.current = true;
+      setIsLocked(false);
+      callback?.(true);
+      return;
+    }
     const openPin = () => {
       setPinModalMode('enter');
       setIsPinModalOpen(true);
@@ -227,74 +351,65 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
         openPin();
       }
     });
-  }, [biometricEnabled, requestBiometric]);
+  }, [biometricEnabled, requestBiometric, demo]);
 
-  const showCreateModal = useCallback(() => {
+  const openCreateModal = useCallback(() => {
     setPinModalMode('create');
     setTempNewPin('');
     setIsPinModalOpen(true);
     setPinCallback(null);
   }, []);
 
-  const openCreateModal = useCallback(() => {
-    // Still reading the saved PIN: creating one now would replace it.
-    if (!pinReady) return;
-    // Changing an existing PIN needs the current one (or the device unlock) first.
-    if (hasPin && !unlocked.current) {
-      openUnlockModal(success => { if (success) showCreateModal(); });
-      return;
-    }
-    showCreateModal();
-  }, [pinReady, hasPin, openUnlockModal, showCreateModal]);
-
   const closePinModal = useCallback(() => {
+    setRecoveryError(null);
     setIsPinModalOpen(false);
     setTempNewPin('');
     setPinCallback(null);
   }, []);
 
   const setPin = useCallback(async (newPin: string) => {
-    if (!userId) throw new PinSaveError('Inicia sesión para crear el PIN.');
-    const ref = doc(db, 'settings', userId);
-    if (!unlocked.current) {
-      // First PIN while locked: make sure no other device saved one meanwhile, or this would replace it.
-      const snap = await getDoc(ref);
-      const saved = snap.exists() ? snap.data() : null;
-      if (saved?.pin_hash) {
-        setHasPin(true);
-        setMemoryPin(saved.pin_hash);
-        setMemorySalt(saved.pin_salt || null);
-        setTempNewPin('');
-        setPinModalMode('enter');
-        throw new PinSaveError('Ya tienes un PIN guardado. Introdúcelo para entrar.');
-      }
+    if (isApiBackend) {
+      await api.put('/api/v1/flowt/settings/pin', { pin: newPin, ...(verifiedPin.current ? { current_pin: verifiedPin.current } : {}) });
+      verifiedPin.current = newPin;
+      setHasPin(true);
+      setIsLocked(false);
+      setIsPinModalOpen(false);
+      setTempNewPin('');
+      return;
     }
-
     const salt = generateSalt();
     const hashedPin = await hashPinPBKDF2(newPin, salt);
-
-    // Save first: a PIN that only lives in this tab came back as the old one on the next visit.
-    try {
-      await setDoc(ref, { pin_hash: hashedPin, pin_salt: salt }, { merge: true });
-    } catch (e) {
-      console.error("Error saving PIN to DB", e);
-      throw new PinSaveError('No se pudo guardar el PIN. Inténtalo de nuevo.');
-    }
-
+    
     setMemoryPin(hashedPin);
     setMemorySalt(salt);
     sessionStorage.setItem('flowt-security-pin', hashedPin);
     sessionStorage.setItem('flowt-pin-salt', salt);
-    localStorage.removeItem('flowt-security-pin');
+    localStorage.removeItem('flowt-security-pin'); 
+    
+    if (userId) {
+      try {
+        await setDoc(doc(db, 'settings', userId), { pin_hash: hashedPin, pin_salt: salt }, { merge: true });
+      } catch (e) {
+        console.error("Error saving PIN to DB", e);
+      }
+    }
 
     setHasPin(true);
-    unlocked.current = true;
     setIsLocked(false);
     setIsPinModalOpen(false);
     setTempNewPin('');
   }, [userId]);
 
   const removePin = useCallback(async () => {
+    if (isApiBackend) {
+      if (!verifiedPin.current) throw new Error('Desbloquea Flowt con tu PIN antes de quitarlo.');
+      await api.delete('/api/v1/flowt/settings/pin', { current_pin: verifiedPin.current });
+      disableBiometric();
+      verifiedPin.current = null;
+      setHasPin(false);
+      setIsLocked(false);
+      return;
+    }
     disableBiometric();
     setMemoryPin(null);
     setMemorySalt(null);
@@ -314,6 +429,27 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [userId, disableBiometric]);
 
   const resetPinWithGoogle = useCallback(async (): Promise<boolean> => {
+    // API: full-page round trip through Google; the reset finishes when the app loads again.
+    if (isApiBackend) {
+      if (!isNativeApp()) {
+        startGoogleReauth();
+        return new Promise<boolean>(() => {});
+      }
+      // App: Android gives the ID token in place, so the reset finishes here, as with Firebase.
+      if (!(await nativeGoogleReauth())) return false;
+      try {
+        await api.delete('/api/v1/flowt/settings/pin');
+      } catch (error) {
+        console.error('Error resetting PIN:', error);
+        return false;
+      }
+      disableBiometric();
+      verifiedPin.current = null;
+      setHasPin(false);
+      setIsLocked(false);
+      setPinModalMode('create');
+      return true;
+    }
     try {
       // Re-authenticate user to prove identity
       const result = await signInWithGoogle(auth, { selectAccount: true });
@@ -330,9 +466,28 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
       console.error("Error resetting PIN:", error);
       return false;
     }
-  }, [userId, removePin]);
+  }, [userId, removePin, disableBiometric]);
 
   const verifyAndUnlock = useCallback(async (pin: string): Promise<boolean> => {
+    setRecoveryError(null);
+    if (isApiBackend) {
+      const version = requestVersion.current;
+      try {
+        await api.post('/api/v1/flowt/settings/pin/verify', { pin });
+      } catch (error) {
+        // 422 wrong PIN, 423 locked for a few minutes after 5 failures.
+        if (error instanceof ApiError && (error.status === 422 || error.status === 423 || error.status === 409)) return false;
+        throw error;
+      }
+      if (version !== requestVersion.current) return false;
+      verifiedPin.current = pin;
+      setIsLocked(false);
+      unlocked.current = true;
+      setIsPinModalOpen(false);
+      if (pinCallback) pinCallback(true);
+      setPinCallback(null);
+      return true;
+    }
     const activePin = memoryPin || sessionStorage.getItem('flowt-security-pin');
     const activeSalt = memorySalt || sessionStorage.getItem('flowt-pin-salt');
     
@@ -388,7 +543,7 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
       value={{
         isLocked,
         hasPin,
-        pinReady,
+        pinStatusKnown: demo || pinStatusKnown,
         biometricAvailable,
         biometricEnabled,
         enableBiometric,
@@ -402,6 +557,8 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setPin,
         verifyAndUnlock,
         resetPinWithGoogle,
+        recoveryError,
+        clearRecoveryError,
         removePin,
         formatCurrency,
         formatPlainCurrency,

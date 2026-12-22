@@ -1,0 +1,9 @@
+.scan-zone{border:1.5px dashed var(--line2);border-radius:16px;background:var(--quiet);padding:30px 20px;display:grid;justify-items:center;gap:14px;text-align:center}
+.scan-zone p{max-width:330px;font-size:14px;color:var(--muted)}.scan-zone .inline{justify-content:center}
+.scan-art{width:80px;height:80px;position:relative;display:grid;place-items:center;background:var(--accent-bg);border-radius:28px;color:var(--accent)}
+.scan-art i{position:absolute;height:2px;width:58px;background:var(--accent);box-shadow:0 0 6px var(--accent)}
+.person-chip{border-radius:30px;background:var(--paper);font-size:13px;font-weight:600;line-height:1.3;padding:6px 11px;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line2);overflow-wrap:anywhere}
+.person-chip.selected,.person-chip[aria-pressed=true]{color:var(--deep);background:var(--accent-bg);border-color:var(--accent)}
+.ticket-lines .amount-input{flex:0 0 25%}.ticket-match{border-radius:13px;border:1px solid var(--accent);padding:16px;background:var(--accent-bg);color:var(--deep)}
+.ticket-match .row{padding-block:0}.ticket-match small{color:inherit}.ticket-match .text-link{justify-self:start}
+@media(max-width:540px){.ticket-lines .amount-input{flex-basis:100px}.ticket-lines .inline{gap:6px}.ticket-lines .icon-btn{width:30px}.ticket-lines .amount-input input:not([type=checkbox]){padding-inline:7px 25px}.ticket-lines .amount-input>span:last-child{right:7px}.ticket-form .spread{flex-wrap:wrap}}

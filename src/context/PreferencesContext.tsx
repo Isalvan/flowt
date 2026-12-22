@@ -3,6 +3,10 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import type { InicioPeriodo } from '../utils/periods';
+import { isApiBackend } from '../api/backend';
+import { api } from '../api/client';
+import { getApiSession, startApiSession, subscribeApiSession } from '../api/session';
+import type { ApiSettings } from '../api/types';
 
 interface Preferences {
   horasSemanales: number | null;
@@ -50,6 +54,60 @@ function saveLocal(uid: string | null, preferences: Preferences) {
   catch { /* Storage may be unavailable; preferences still work in memory. */ }
 }
 
+/** Where signed-in preferences live: Firestore `settings/{uid}` or the API's `/flowt/settings`. */
+const remote = isApiBackend ? {
+  subscribe: (callback: (uid: string | null) => void) => {
+    startApiSession();
+    let last: string | null | undefined;
+    const emit = () => {
+      const { status, user } = getApiSession();
+      if (status === 'loading') return;
+      const uid = status === 'signed-in' ? user?.id ?? null : null;
+      if (uid !== last) { last = uid; callback(uid); }
+    };
+    emit();
+    return subscribeApiSession(emit);
+  },
+  load: async (): Promise<Partial<Preferences> | null> => {
+    const { data } = await api.get<{ data: ApiSettings }>('/api/v1/flowt/settings');
+    return {
+      horasSemanales: data.weekly_hours,
+      umbralCompraPequena: data.small_purchase_threshold_minor / 100,
+      inicioPeriodo: data.period_start === 'payroll' ? 'nomina' : Number(data.period_start),
+      cifraDestacada: data.highlighted_figure,
+    };
+  },
+  save: async (_uid: string, changes: Partial<Preferences>) => {
+    await api.put('/api/v1/flowt/settings', {
+      ...('horasSemanales' in changes ? { weekly_hours: changes.horasSemanales == null ? null : Math.round(changes.horasSemanales) } : {}),
+      ...('umbralCompraPequena' in changes && changes.umbralCompraPequena !== undefined ? { small_purchase_threshold_minor: Math.round(changes.umbralCompraPequena * 100) } : {}),
+      ...('inicioPeriodo' in changes ? { period_start: changes.inicioPeriodo === 'nomina' ? 'payroll' : changes.inicioPeriodo } : {}),
+      ...('cifraDestacada' in changes ? { highlighted_figure: changes.cifraDestacada } : {}),
+    });
+  },
+} : {
+  subscribe: (callback: (uid: string | null) => void) => onAuthStateChanged(auth, user => callback(user?.uid ?? null)),
+  load: async (uid: string): Promise<Partial<Preferences> | null> => {
+    const snapshot = await getDoc(doc(db, 'settings', uid));
+    if (!snapshot.exists()) return null;
+    const data = snapshot.data();
+    return {
+      horasSemanales: data.horas_semanales,
+      umbralCompraPequena: data.umbral_compra_pequena,
+      inicioPeriodo: data.inicio_periodo,
+      cifraDestacada: data.cifra_destacada,
+    };
+  },
+  save: async (uid: string, changes: Partial<Preferences>) => {
+    await setDoc(doc(db, 'settings', uid), {
+      ...('horasSemanales' in changes ? { horas_semanales: changes.horasSemanales } : {}),
+      ...('umbralCompraPequena' in changes ? { umbral_compra_pequena: changes.umbralCompraPequena } : {}),
+      ...('inicioPeriodo' in changes ? { inicio_periodo: changes.inicioPeriodo } : {}),
+      ...('cifraDestacada' in changes ? { cifra_destacada: changes.cifraDestacada } : {}),
+    }, { merge: true });
+  },
+};
+
 export function PreferencesProvider({ children, forceDemo = false }: { children: ReactNode; forceDemo?: boolean }) {
   const [preferences, setPreferences] = useState<Preferences>(defaults);
   const current = useRef(preferences);
@@ -65,20 +123,14 @@ export function PreferencesProvider({ children, forceDemo = false }: { children:
       setPreferences(current.current);
       if (!uid) return;
       try {
-        const snapshot = await getDoc(doc(db, 'settings', uid));
-        if (!active || version !== revision.current || !snapshot.exists()) return;
-        const data = snapshot.data();
-        current.current = { ...current.current, ...validated({
-          horasSemanales: data.horas_semanales,
-          umbralCompraPequena: data.umbral_compra_pequena,
-          inicioPeriodo: data.inicio_periodo,
-          cifraDestacada: data.cifra_destacada,
-        }) };
+        const stored = await remote.load(uid);
+        if (!active || version !== revision.current || !stored) return;
+        current.current = { ...current.current, ...validated(stored) };
         setPreferences(current.current);
         saveLocal(uid, current.current);
       } catch { /* Keep the local copy if Firestore is unavailable. */ }
     };
-    const unsubscribe = forceDemo ? (void load(null), () => {}) : onAuthStateChanged(auth, user => { void load(user?.uid ?? null); });
+    const unsubscribe = forceDemo ? (void load(null), () => {}) : remote.subscribe(uid => { void load(uid); });
     return () => { active = false; unsubscribe(); };
   }, [forceDemo]);
 
@@ -91,13 +143,7 @@ export function PreferencesProvider({ children, forceDemo = false }: { children:
     setPreferences(current.current);
     saveLocal(uid, current.current);
     if (!uid) return;
-    const data = {
-      ...('horasSemanales' in changes ? { horas_semanales: changes.horasSemanales } : {}),
-      ...('umbralCompraPequena' in changes ? { umbral_compra_pequena: changes.umbralCompraPequena } : {}),
-      ...('inicioPeriodo' in changes ? { inicio_periodo: changes.inicioPeriodo } : {}),
-      ...('cifraDestacada' in changes ? { cifra_destacada: changes.cifraDestacada } : {}),
-    };
-    try { await setDoc(doc(db, 'settings', uid), data, { merge: true }); }
+    try { await remote.save(uid, changes); }
     catch { /* The local copy remains available until rules are deployed. */ }
   }, []);
 

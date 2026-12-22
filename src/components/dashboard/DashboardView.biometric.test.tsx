@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DashboardView } from './DashboardView';
 
 const privacy = vi.hoisted(() => ({
-  pinReady: true,
   isLocked: true, biometricEnabled: false, openUnlockModal: vi.fn(), formatCurrency: String,
 }));
 vi.mock('../../context/PrivacyContext', () => ({ usePrivacy: () => privacy }));
@@ -43,4 +42,25 @@ it('keeps the creation screen unchanged without a PIN', () => {
   render(<DashboardView {...props} hasPin={false} />);
   expect(screen.queryByText('Usar el PIN')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Crear PIN' }).querySelector('.lucide-lock')).not.toBeNull();
+});
+
+it('in the demo, hidden figures come back with one button and no PIN wording', () => {
+  render(<DashboardView {...props} hasPin={false} demo />);
+  expect(screen.getByText('Cifras ocultas')).toBeInTheDocument();
+  expect(screen.queryByText('Protege tus datos con un PIN')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Crear PIN' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Mostrar cifras' }));
+  expect(props.onUnlock).toHaveBeenCalledTimes(1);
+});
+
+it('while the PIN status is unknown it never offers to create one', () => {
+  render(<DashboardView {...props} hasPin={false} pinStatusKnown={false} />);
+  expect(screen.getByText('Tus datos están ocultos')).toBeInTheDocument();
+  expect(screen.getByText('Comprobando tu PIN…')).toBeInTheDocument();
+  expect(screen.queryByText('Protege tus datos con un PIN')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Crear PIN' })).not.toBeInTheDocument();
+  const unlock = screen.getByRole('button', { name: 'Desbloquear' });
+  expect(unlock).toBeDisabled();
+  fireEvent.click(unlock);
+  expect(props.onUnlock).not.toHaveBeenCalled();
 });

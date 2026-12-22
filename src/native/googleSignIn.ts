@@ -21,6 +21,19 @@ export async function signInWithGoogle(auth: Auth, { selectAccount = false } = {
   return signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
 }
 
+/**
+ * App only: asks Android for a Google ID token, without touching Firebase. aether-backend
+ * checks it in POST /api/v1/auth/google/id-token (Google blocks its page inside a web view).
+ */
+export async function nativeGoogleIdToken({ selectAccount = false } = {}): Promise<string> {
+  const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication');
+  if (selectAccount) await FirebaseAuthentication.signOut().catch(() => undefined);
+  const result = await FirebaseAuthentication.signInWithGoogle();
+  const idToken = result.credential?.idToken;
+  if (!idToken) throw new Error('Google no ha devuelto credenciales.');
+  return idToken;
+}
+
 /** Also forgets the Google account on the device, so the next sign-in can pick another one. */
 export async function signOutOfGoogle(): Promise<void> {
   if (!isNativeApp()) return;

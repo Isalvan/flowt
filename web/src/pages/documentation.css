@@ -1,0 +1,10 @@
+.docs-grid{display:grid;grid-template-columns:215px minmax(0,1fr);gap:22px;align-items:start}
+.docs-grid nav{display:grid;gap:4px;position:sticky;top:20px}
+.guide{padding:clamp(18px,3vw,38px)}.guide h2{margin-bottom:13px;font-size:21px}
+.guide h2:not(:first-child){margin-top:30px}
+.guide p,.guide li,.guide dd{line-height:1.75;color:var(--body);font-size:15px;overflow-wrap:anywhere}
+.guide ol{margin:18px 0}.guide li+li{margin-top:9px}
+.guide dt{font:650 13px ui-monospace,monospace;color:var(--accent);margin:18px 0 5px}
+.guide pre{background:var(--quiet);padding:16px;border:1px solid var(--line);border-radius:12px;margin:18px 0;white-space:pre-wrap;line-height:1.9}
+@media(max-width:850px){.docs-grid{grid-template-columns:minmax(0,1fr)}.docs-grid nav{position:static;grid-template-columns:repeat(2,minmax(0,1fr))}.docs-grid nav button{gap:7px;padding:0 6px;font-size:13px}}
+.public-shell{grid-template-columns:minmax(0,1fr)}

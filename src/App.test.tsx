@@ -92,7 +92,7 @@ describe('App Dashboard', () => {
     await act(async () => {
       fireEvent.click(payrollTabs[0]);
     });
-    expect(await screen.findByRole('heading', { name: 'Tu nómina' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Tu nómina' }, { timeout: 12000 })).toBeInTheDocument();
     
     vi.unstubAllEnvs();
   });

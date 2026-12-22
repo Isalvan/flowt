@@ -74,8 +74,6 @@ export const targets = [
   }],
   ['android/app/build.gradle', (text, c) =>
     replaceOnce(text, /applicationId "[^"]*"/, `applicationId "${c.androidAppId}"`, 'applicationId en build.gradle')],
-  ['.github/workflows/firebase-hosting-merge.yml', (text, c) =>
-    replaceOnce(text, /(name: production\n\s+url: ).*/, `$1${c.appUrl}`, 'la URL del environment production')],
   ['public/landing/index.html', (text, c) =>
     replaceOnce(text, /content="https:\/\/[^"/]+\/landing\//g, `content="${c.appUrl}/landing/`, 'og:url en la landing')],
 ];

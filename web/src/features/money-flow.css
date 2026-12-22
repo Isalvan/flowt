@@ -1,0 +1,21 @@
+.river-panel{container-type:inline-size}
+.river-panel>.panel-head{flex-wrap:wrap}
+.river{position:relative;--left:clamp(128px,20%,235px);--right:clamp(161px,23%,270px)}
+.river>svg{display:block;position:absolute;inset:0 var(--right) 0 var(--left);width:calc(100% - var(--left) - var(--right));height:100%;overflow:visible}
+.river g{cursor:pointer;transition:opacity .2s}
+.river g path{opacity:.42;transition:opacity .2s}
+:root[data-theme=dark] .river g path{opacity:.61}
+.river g.faded{opacity:.42}
+.river g.hot path,:root[data-theme=dark] .river g.hot path{opacity:.86}
+.river-node{position:absolute;height:44px;transform:translateY(-50%);display:flex;flex-direction:column;justify-content:center;line-height:1.35;gap:1px;font-size:14px;border-radius:8px;align-items:flex-start;padding:0 10px}
+.river-node.hot{background:var(--hover)}
+.river-node.source{left:0;width:calc(var(--left) - 7px);align-items:flex-end;text-align:right}
+.river-node.destination{right:0;width:calc(var(--right) - 7px)}
+.river-node strong,.river-node span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.river-node span{font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.river-foot{gap:15px}.river-foot strong{white-space:nowrap}
+.river-unit.segmented button{min-width:36px;padding:4px 9px}
+.flow-print{display:block;border-radius:15px;width:100%;border:1px solid var(--line);height:auto}
+@container(max-width:590px){.river{--left:clamp(92px,27%,120px);--right:clamp(99px,33%,153px)}.river-node{font-size:12px;padding:0 2px}.river-node span{font-size:11.5px}.river-panel .river-foot{align-items:flex-start;flex-wrap:wrap}.river-foot small{font-size:12px}}
+@media(prefers-reduced-motion:no-preference){.river svg{animation:river-reveal .68s var(--settle)}@keyframes river-reveal{from{clip-path:inset(0 100% 0 0);opacity:0}to{clip-path:inset(0 -3px 0 -3px);opacity:1}}}
+@container(max-width:590px){.river-node.source strong{white-space:normal;line-height:1.14}.river-node.destination strong{display:-webkit-box;-webkit-line-clamp:2;white-space:normal;line-height:1.12;-webkit-box-orient:vertical;overflow-wrap:anywhere}.river-node{gap:2px}}

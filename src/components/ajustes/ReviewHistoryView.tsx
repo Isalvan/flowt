@@ -3,6 +3,9 @@ import { auth } from '../../firebase';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { useCategories } from '../../hooks/useCategories';
 import type { Hucha, Suscripcion } from '../../types';
+import { isApiBackend } from '../../api/backend';
+import { ApiError } from '../../api/client';
+import { apiReviewRequest } from '../../api/reviews';
 
 interface ReviewItem {
   id: string;
@@ -27,9 +30,18 @@ export function ReviewHistoryView({ userId, demo = false, huchas = [], suscripci
   const baseUrl = (import.meta.env.VITE_REVIEW_API_URL ?? '').replace(/\/$/, '');
   const scopeRef = useRef<RequestScope | null>(null);
   const [state, setState] = useState<ViewState>(emptyState);
-  const enabled = !!userId && !isLocked && !demo && !!baseUrl;
+  const enabled = !!userId && !isLocked && !demo && (isApiBackend || !!baseUrl);
 
   const request = async (scope: RequestScope, path: string, body: Record<string, unknown>) => {
+    if (isApiBackend) {
+      // aether-backend answers in the Worker's shapes (src/api/reviews.ts).
+      try {
+        const payload = await apiReviewRequest(path, body);
+        return scope.active ? payload as never : null;
+      } catch (error) {
+        throw new Error(error instanceof ApiError ? error.userMessage : 'No se pudo completar la operación. Inténtalo de nuevo.');
+      }
+    }
     const user = auth.currentUser;
     if (!scope.active || user?.uid !== scope.owner) throw new Error('Inicia sesión de nuevo para consultar tus revisiones.');
     const token = await user.getIdToken();

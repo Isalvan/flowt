@@ -24,6 +24,14 @@ describe('landing redirect', () => {
     expect(shouldOpenLanding()).toBe(false);
   });
 
+  it('lets a Google sign-in come back to the app instead of the landing', () => {
+    window.history.replaceState(null, '', '/?google=ok');
+    expect(shouldOpenLanding()).toBe(false);
+    window.history.replaceState(null, '', '/?google=error&code=not_invited');
+    expect(shouldOpenLanding()).toBe(false);
+    window.history.replaceState(null, '', '/');
+  });
+
   it('shows the landing again after signing out', () => {
     rememberSignedIn(true);
     rememberSignedIn(false);

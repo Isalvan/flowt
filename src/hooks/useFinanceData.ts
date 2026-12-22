@@ -39,6 +39,8 @@ import { useOlderMovements } from './finance/useOlderMovements';
 import { useSubscriptionActions } from './finance/useSubscriptionActions';
 import { useWalletActions } from './finance/useWalletActions';
 import { loadStoredDemoData } from '../utils/demoStorage';
+import { isApiBackend } from '../api/backend';
+import { useApiFinanceData } from './useApiFinanceData';
 
 export { parseMovimientoDate } from '../utils/periodStats';
 export { SUBSCRIPTION_COLORS, FRECUENCIA_OPTIONS, CATEGORIA_OPTIONS, calcMensual } from './finance/subscriptionOptions';
@@ -58,7 +60,7 @@ const linkedMovementIds = (m: Movimiento): string[] => Array.from(new Set(m.tipo
 const needsBank = (mov: Movimiento): boolean => !mov.es_metalico && !mov.es_interno
   && (!mov.banco?.trim() || mov.banco.trim().toLowerCase() === 'banco');
 
-export const useFinanceData = (forceDemo = false) => {
+export const useFirestoreFinanceData = (forceDemo = false) => {
   const { inicioPeriodo } = usePreferences();
   const { isLocked } = usePrivacy();
   const [user, setUser] = useState<User | null>(null);
@@ -1524,3 +1526,16 @@ function onAuthStateChanged(auth: any, callback: (user: User | null) => void) {
   // Symmetrical dummy auth listener
   return auth.onAuthStateChanged ? auth.onAuthStateChanged(callback) : () => {};
 }
+
+/**
+ * API mode: aether-backend for real data; the demo still runs locally (it never touched
+ * Firebase). Both hooks always run so the hook order never changes.
+ */
+const useApiOrDemoFinanceData = (forceDemo = false) => {
+  const demo = useFirestoreFinanceData(true);
+  const live = useApiFinanceData(!forceDemo);
+  return forceDemo ? demo : live;
+};
+
+/** Finance data for the screens: Firestore (default) or aether-backend, chosen once at load (see api/backend.ts). */
+export const useFinanceData = isApiBackend ? useApiOrDemoFinanceData : useFirestoreFinanceData;

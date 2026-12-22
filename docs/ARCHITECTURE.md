@@ -33,6 +33,10 @@ El frontend se encuentra en `src/` y utiliza React, TypeScript y Vite.
 - `src/types/`: contratos TypeScript compartidos.
 - `src/firebase.ts`: inicialización del SDK web de Firebase.
 
+### Origen de datos
+
+`src/api/backend.ts` elige al cargar entre Firestore (por defecto) y la API de aether-backend. En modo API, `useFinanceData` delega en `useApiFinanceData` y los proveedores de categorías, bancos, preferencias y PIN usan la API, con las mismas formas de datos para las pantallas. Detalles y huecos pendientes en [MIGRACION-API.md](MIGRACION-API.md).
+
 Firebase Authentication establece la identidad del usuario. Las consultas y escrituras incluyen el UID propietario y las reglas de Firestore aplican el aislamiento en el servidor.
 
 ## Sincronizador

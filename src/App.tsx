@@ -8,6 +8,7 @@ import { useTheme } from './hooks/useTheme';
 import { useFinanceData } from './hooks/useFinanceData';
 import { writeWrappedSeen } from './hooks/useWrappedSeen';
 import { useSwipeTabs } from './hooks/useSwipeTabs';
+import { type AppTab, currentRoute, ensureRouteHistory, navigateTo, onRouteChange } from './navigation/appRoute';
 import { type Hucha, type Suscripcion, type Movimiento } from './types';
 import { type WrappedPeriod } from './utils/wrapped';
 
@@ -41,6 +42,11 @@ import { PrivacyProvider, usePrivacy } from './context/PrivacyContext';
 import { PreferencesProvider } from './context/PreferencesContext';
 import { CategoriesProvider } from './context/CategoriesContext';
 import { BanksProvider } from './context/BanksContext';
+import { ApiBanksProvider } from './context/api/ApiBanksProvider';
+import { ApiCategoriesProvider } from './context/api/ApiCategoriesProvider';
+import { isApiBackend } from './api/backend';
+import { ApiError } from './api/client';
+import { loginWithPassword, logoutApi, startGoogleLogin, useApiSession } from './api/session';
 // The app always starts locked, so the PIN modal is on the critical path: keep it in the entry chunk.
 import { PinModal } from './components/common/PinModal';
 import { DeferredOverlay } from './components/common/DeferredOverlay';
@@ -68,8 +74,6 @@ const ShortcutsHelpModal = React.lazy(() => import('./components/common/Shortcut
 const CelebrationConfetti = React.lazy(() => import('./components/common/CelebrationConfetti').then((m) => ({ default: m.CelebrationConfetti })));
 const ManualLogin = React.lazy(() => import('./components/auth/ManualLogin').then((m) => ({ default: m.ManualLogin })));
 
-type AppTab = 'dashboard' | 'calendario' | 'nomina' | 'correos' | 'ajustes';
-
 const NAV_TABS: { id: AppTab; label: string; icon: typeof House }[] = [
   { id: 'dashboard', label: 'Inicio', icon: House },
   { id: 'calendario', label: 'Calendario', icon: CalendarDays },
@@ -84,7 +88,8 @@ const headerIconButton =
 
 const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<React.SetStateAction<boolean>> }> = ({ forceDemo, setForceDemo }) => {
   const { theme, toggleTheme } = useTheme();
-  const { isLocked, lock, openUnlockModal, hasPin, pinReady, openCreateModal } = usePrivacy();
+  const { isLocked, lock, openUnlockModal, hasPin, pinStatusKnown, openCreateModal } = usePrivacy();
+  const apiSession = useApiSession();
 
   // Demo mode can be forced from the login screen even when Firebase is configured
   
@@ -159,7 +164,8 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
 
   // App only: notify this phone about new movements, and open photos shared to Flowt
   // ("Compartir" → Flowt) in the ticket reader once the session is signed in and unlocked.
-  const pushUid = isNativeApp() && isFirebaseConfigured ? user?.uid : undefined;
+  // Firestore mode saves the FCM token in push_tokens; API mode registers it with aether-backend.
+  const pushUid = isNativeApp() && isFirebaseConfigured && !forceDemo ? user?.uid : undefined;
   useEffect(() => {
     if (!pushUid) return;
     void import('./native/push').then(m => m.enablePush(pushUid)).catch(error => console.error('Push could not be enabled:', error));
@@ -176,21 +182,22 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
     return () => { cancelled = true; stop?.(); };
   }, []);
 
-  // Tab switching state
-  const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
-  const [prevMobileIndex, setPrevMobileIndex] = useState(0);
+  // Tab switching state. Each tab has its own address (/calendario…), so a reload stays on it;
+  // back from Google's Gmail consent (?gmail=…) opens Ajustes, where that setting lives.
+  const [activeTab, setActiveTab] = useState<AppTab>(() => currentRoute()?.tab ?? 'dashboard');
+  const [prevMobileIndex, setPrevMobileIndex] = useState(() => Math.max(0, NAV_TABS.findIndex(t => t.id === activeTab)));
   const [isSliding, setIsSliding] = useState(false);
   // Tabs already rendered. They stay mounted inside <Activity> once shown, so
   // coming back is instant, and the ones beside the current tab in the bottom
   // bar are pre-rendered hidden (at low priority, effects paused), so their
   // code and first render are ready before you swipe or tap to them.
-  const [mountedTabs, setMountedTabs] = useState<ReadonlySet<AppTab>>(() => new Set(['dashboard']));
+  const [mountedTabs, setMountedTabs] = useState<ReadonlySet<AppTab>>(() => new Set([activeTab]));
   const tabIndex = NAV_TABS.findIndex(t => t.id === activeTab);
   const wantedTabs = [activeTab, NAV_TABS[tabIndex - 1]?.id, NAV_TABS[tabIndex + 1]?.id].filter((t): t is AppTab => Boolean(t));
   if (wantedTabs.some(t => !mountedTabs.has(t))) setMountedTabs(new Set([...mountedTabs, ...wantedTabs]));
 
   const [mainEl, setMainEl] = useState<HTMLElement | null>(null);
-  const goToMobileTab = (tabId: AppTab) => {
+  const showMobileTab = (tabId: AppTab) => {
     const currentIndex = Math.max(0, NAV_TABS.findIndex(t => t.id === activeTab));
     const nextIndex = Math.max(0, NAV_TABS.findIndex(t => t.id === tabId));
     if (nextIndex === currentIndex) return;
@@ -203,6 +210,25 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
       setPrevMobileIndex(nextIndex);
     }, slideDuration);
   };
+  const goToMobileTab = (tabId: AppTab) => {
+    showMobileTab(tabId);
+    navigateTo({ tab: tabId, section: null });
+  };
+  const goToTab = (tabId: AppTab) => {
+    setActiveTab(tabId);
+    navigateTo({ tab: tabId, section: null });
+  };
+  // Back/forward (the browser's, or Android's back gesture) moves between tabs like the bottom bar.
+  const showMobileTabRef = useRef(showMobileTab);
+  useEffect(() => { showMobileTabRef.current = showMobileTab; });
+  useEffect(() => onRouteChange(route => showMobileTabRef.current(route.tab)), []);
+  // Opening the app straight on a tab (reload, link, return from Google) still leaves Inicio
+  // one step back, and a login that returns to a tab's address opens that tab.
+  useEffect(() => {
+    if (loading) return;
+    const route = ensureRouteHistory();
+    if (route) showMobileTabRef.current(route.tab);
+  }, [loading, user]);
   // On a phone, swiping sideways on the page moves between the bottom bar's tabs.
   const swipeTarget = (direction: 1 | -1) => {
     const currentIndex = NAV_TABS.findIndex(t => t.id === activeTab);
@@ -252,6 +278,8 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
 
   // Google authentication actions
   const handleLogin = async () => {
+    // aether-backend: Google sign-in is a full-page redirect through the server.
+    if (isApiBackend) { await startGoogleLogin(); return; }
     try {
       await signInWithGoogle(auth);
       showToast('Sesión iniciada correctamente', 'success');
@@ -263,11 +291,36 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
     }
   };
 
+  const logoutInFlight = useRef(false);
+
   const handleLogout = async () => {
     // The demo has no Firebase session: leaving it means going back to the sign-in screen.
     if (forceDemo) {
       setIsProfilePanelOpen(false);
       setForceDemo(false);
+      return;
+    }
+    if (isApiBackend) {
+      if (logoutInFlight.current) return;
+      logoutInFlight.current = true;
+      try {
+        // Drop this phone's push token while the session can still delete it.
+        if (isNativeApp()) await import('./native/push').then(m => m.disablePush()).catch(() => undefined);
+        await logoutApi();
+        setConfirmModal(null);
+        showToast('Sesión cerrada', 'success');
+      } catch (error) {
+        console.error('Logout failed:', error);
+        const reason = error instanceof ApiError ? error.userMessage : 'No se pudo conectar con el servidor.';
+        setConfirmModal({
+          title: 'No se pudo cerrar sesión',
+          message: `${reason} Tu sesión sigue abierta en este navegador. Inténtalo de nuevo.`,
+          confirmLabel: 'Reintentar',
+          onConfirm: () => { void handleLogout(); },
+        });
+      } finally {
+        logoutInFlight.current = false;
+      }
       return;
     }
     try {
@@ -282,8 +335,9 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
   };
   const secureAction = (action: () => void) => {
     if (isLocked) {
-      if (!pinReady) return; // still reading the saved PIN
-      if (hasPin) {
+      // Still asking the server whether there is a PIN: neither "create" nor "enter" yet.
+      if (!pinStatusKnown) return;
+      if (hasPin || forceDemo) {
         openUnlockModal((success) => {
           if (success) action();
         });
@@ -297,8 +351,8 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
 
   const handlePrivacyToggle = () => {
     if (isLocked) {
-      if (!pinReady) return; // still reading the saved PIN
-      if (hasPin) {
+      if (!pinStatusKnown) return;
+      if (hasPin || forceDemo) {
         openUnlockModal();
       } else {
         openCreateModal();
@@ -348,7 +402,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isLocked, hasPin, pinReady, isShortcutsHelpOpen]);
+  }, [isLocked, hasPin, pinStatusKnown, forceDemo, isShortcutsHelpOpen]);
 
   // Form wrappers
   const handleOpenHuchaModal = (hucha: Hucha | null) => {
@@ -453,19 +507,42 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
   if (!user && window.location.pathname.replace(/\/$/, '') === MANUAL_LOGIN_PATH) {
     return (
       <React.Suspense fallback={<DashboardSkeleton />}>
-        <ManualLogin configured={isFirebaseConfigured} />
+        <ManualLogin configured={isFirebaseConfigured || isApiBackend} />
       </React.Suspense>
     );
   }
 
   // Rendering signed out view when firebase is active
   if (isFirebaseConfigured && !user) {
-    return <LoginScreen onLogin={handleLogin} onDemo={() => setForceDemo(true)} accessDenied={accessDenied} />;
+    return (
+      <LoginScreen
+        onLogin={handleLogin}
+        onDemo={() => setForceDemo(true)}
+        accessDenied={accessDenied}
+        {...(isApiBackend ? { onPasswordLogin: loginWithPassword, error: apiSession.error } : {})}
+      />
+    );
   }
 
   // An assistant sent the user here to approve its access; no financial data is shown.
-  if (isFirebaseConfigured && user && window.location.pathname.replace(/\/$/, '') === CONNECT_PATH) {
-    return <ConnectConsent email={user.email} onLogout={handleLogout} />;
+  if ((isFirebaseConfigured || isApiBackend) && user && window.location.pathname.replace(/\/$/, '') === CONNECT_PATH) {
+    return (
+      <>
+        <ConnectConsent email={user.email} onLogout={handleLogout} />
+        {confirmModal && (
+          <React.Suspense fallback={null}>
+            <ConfirmModal
+              isOpen={true}
+              title={confirmModal.title}
+              message={confirmModal.message}
+              confirmText={confirmModal.confirmLabel}
+              onConfirm={confirmModal.onConfirm}
+              onClose={() => setConfirmModal(null)}
+            />
+          </React.Suspense>
+        )}
+      </>
+    );
   }
 
   const firstName = !isLocked ? user?.displayName?.trim().split(/\s+/)[0] : undefined;
@@ -496,7 +573,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setActiveTab(id)}
+                  onClick={() => goToTab(id)}
                   aria-current={isActive ? 'page' : undefined}
                   className="segmented-item"
                 >
@@ -525,8 +602,8 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
                   ? 'grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-rose-500/10 text-rose-500 transition-colors duration-150 hover:bg-rose-500/15'
                   : headerIconButton
               }
-              title={isLocked ? (hasPin || !pinReady ? 'Desbloquear datos con PIN' : 'Crear PIN de privacidad') : 'Bloquear datos (Ocultar saldos)'}
-              aria-label={isLocked ? (hasPin || !pinReady ? 'Desbloquear datos con PIN' : 'Crear PIN de privacidad') : 'Bloquear datos'}
+              title={isLocked ? (hasPin || !pinStatusKnown ? 'Desbloquear datos con PIN' : 'Crear PIN de privacidad') : 'Bloquear datos (Ocultar saldos)'}
+              aria-label={isLocked ? (hasPin || !pinStatusKnown ? 'Desbloquear datos con PIN' : 'Crear PIN de privacidad') : 'Bloquear datos'}
             >
               {isLocked ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
@@ -605,6 +682,8 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
             <DashboardView
               userName={firstName}
               hasPin={hasPin}
+              pinStatusKnown={pinStatusKnown}
+              demo={forceDemo}
               onUnlock={handlePrivacyToggle}
               movimientos={movimientos}
               chartMovements={chartMovements}
@@ -635,7 +714,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
               onOpenHistoryModal={() => secureAction(() => setIsHistoryModalOpen(true))}
               onOpenManualMovimientoModal={() => secureAction(() => setIsManualMovimientoModalOpen(true))}
               onOpenTicket={() => secureAction(() => ticketCapture.current?.open())}
-              onOpenCalendar={() => setActiveTab('calendario')}
+              onOpenCalendar={() => goToTab('calendario')}
               onOpenWrapped={(period) =>
                 secureAction(() => {
                   writeWrappedSeen(!isFirebaseConfigured ? 'demo' : (user?.uid ?? 'demo'), period.key);
@@ -982,16 +1061,29 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
   );
 };
 
+/** aether-backend for real data in API mode; the demo keeps its local providers. */
+const DataProviders: React.FC<{ forceDemo: boolean; children: React.ReactNode }> = ({ forceDemo, children }) => (
+  isApiBackend && !forceDemo ? (
+    <ApiCategoriesProvider>
+      <ApiBanksProvider>{children}</ApiBanksProvider>
+    </ApiCategoriesProvider>
+  ) : (
+    <CategoriesProvider forceDemo={forceDemo}>
+      <BanksProvider forceDemo={forceDemo}>{children}</BanksProvider>
+    </CategoriesProvider>
+  )
+);
+
 const App: React.FC = () => {
   const [forceDemo, setForceDemo] = useState(false);
+  const apiSession = useApiSession();
+  const contentKey = isApiBackend && !forceDemo ? apiSession.epoch : 0;
   return (
-    <PrivacyProvider>
+    <PrivacyProvider demo={forceDemo}>
       <PreferencesProvider forceDemo={forceDemo}>
-        <CategoriesProvider forceDemo={forceDemo}>
-          <BanksProvider forceDemo={forceDemo}>
-          <AppContent forceDemo={forceDemo} setForceDemo={setForceDemo} />
-          </BanksProvider>
-        </CategoriesProvider>
+        <DataProviders forceDemo={forceDemo}>
+          <AppContent key={contentKey} forceDemo={forceDemo} setForceDemo={setForceDemo} />
+        </DataProviders>
       </PreferencesProvider>
     </PrivacyProvider>
   );

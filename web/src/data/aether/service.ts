@@ -1,0 +1,243 @@
+/**
+ * Puerto de datos sobre aether-backend: sesión Sanctum por cookie y API REST de Flowt.
+ *
+ * Fase 1: lectura completa. Las operaciones que cambian dinero todavía no están conectadas
+ * y se rechazan con un aviso claro; solo se guardan los ajustes y las preferencias. Así el
+ * navegador nunca calcula ni sube saldos: los cálculos siguen siendo los del servidor.
+ */
+import type {Account, Book, Settings, Ticket} from '../../domain/model'
+import {api, ApiError, apiUpload, getAllPages, onUnauthorized} from './client'
+import {toBook, toConnection, type ApiConnection, type ApiReviewHistoryItem, type ApiSnapshot} from './book'
+import {looksOf, planWrites, runSteps, UnsupportedWrite, type Looks, type Remote, type WriteContext} from './writes'
+import type {ApiApplication, ApiBank, ApiBankEmail, ApiCategory, ApiSettings, ApiSubscription, ApiTransaction, ApiUser, ApiWallet} from './types'
+
+export const aetherEnabled = import.meta.env.VITE_DATA_SOURCE === 'api'
+
+const F = '/api/v1/flowt'
+
+export class AetherError extends Error {
+  status: number
+  constructor(message: string, status = 0) { super(message); this.status = status }
+}
+
+const wrap = async <T>(task: Promise<T>): Promise<T> => {
+  try { return await task }
+  catch (e) {
+    if (e instanceof ApiError) throw new AetherError(e.userMessage, e.status)
+    throw e
+  }
+}
+
+export const toAccount = (u: ApiUser): Account => ({id: u.id, name: u.name, email: u.email, mode: u.has_password ? 'password' : 'google'})
+
+/** Flowt tiene que estar disponible para la cuenta y activado; si solo está disponible, se activa una vez. */
+async function ensureFlowtActive(): Promise<void> {
+  const {data} = await api.get<{data: (ApiApplication & {activated?: boolean})[]}>('/api/v1/applications')
+  const flowt = data.find(app => app.key === 'flowt')
+  if (!flowt) throw new AetherError('Esta cuenta no tiene acceso a Flowt.', 403)
+  if (flowt.activated) return
+  try { await api.post('/api/v1/applications/flowt/activation') }
+  catch (e) {
+    if (e instanceof ApiError && (e.status === 403 || e.status === 409)) throw new AetherError('Esta cuenta no tiene acceso a Flowt.', 403)
+    throw e
+  }
+}
+
+let user: ApiUser | undefined
+
+export async function currentAccount(): Promise<Account | undefined> {
+  try {
+    const {user: me} = await api.get<{user: ApiUser}>('/api/v1/auth/me')
+    await wrap(ensureFlowtActive())
+    user = me
+    return toAccount(me)
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 401 || e.status === 419)) return undefined
+    if (e instanceof ApiError) throw new AetherError(e.userMessage, e.status)
+    throw e
+  }
+}
+
+export async function passwordSignIn(email: string, password: string): Promise<Account> {
+  await wrap(api.post('/api/v1/auth/login', {email: email.trim(), password}))
+  const account = await currentAccount()
+  if (!account) throw new AetherError('No se ha podido abrir la sesión.', 401)
+  return account
+}
+
+/** Google en la web: el backend redirige a Google y vuelve a esta misma dirección con la sesión abierta. */
+export function googleRedirectUrl(intent: 'login' | 'reauth'): string {
+  const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+  const back = location.origin + location.pathname
+  return `${base}/api/v1/auth/google/redirect?intent=${intent}&return=${encodeURIComponent(back)}`
+}
+
+export async function googleTokenSignIn(idToken: string, intent: 'login' | 'reauth'): Promise<Account> {
+  await wrap(api.post('/api/v1/auth/google/id-token', {id_token: idToken, intent}))
+  const account = await currentAccount()
+  if (!account) throw new AetherError('No se ha podido abrir la sesión.', 401)
+  return account
+}
+
+export async function signOut(): Promise<void> {
+  try { await api.post('/api/v1/auth/logout') }
+  catch (e) { if (!(e instanceof ApiError) || (e.status !== 401 && e.status !== 419)) throw e }
+  user = undefined
+}
+
+/** Ajustes que solo existen en este dispositivo (la API no los guarda). */
+type DeviceOnly = Pick<Settings, 'reference' | 'horizon' | 'readReports' | 'savedFilters' | 'recentNames' | 'notifications'> & Pick<Book, 'dismissedServices' | 'ignoredPrices'> & {looks?: Looks}
+const deviceKey = (id: string) => 'flowt.aether.device.' + id
+function readDevice(id: string): Partial<DeviceOnly> {
+  try { return JSON.parse(localStorage.getItem(deviceKey(id)) ?? '{}') as Partial<DeviceOnly> }
+  catch { return {} }
+}
+function writeDevice(id: string, b: Book) {
+  const {reference, horizon, readReports, savedFilters, recentNames, notifications} = b.settings
+  const looks = looksOf(b, readDevice(id).looks ?? {wallets: {}, categories: {}})
+  const value: DeviceOnly = {reference, horizon, readReports, savedFilters, recentNames, notifications, dismissedServices: b.dismissedServices, ignoredPrices: b.ignoredPrices, looks}
+  localStorage.setItem(deviceKey(id), JSON.stringify(value))
+}
+
+/** Movimientos recientes al abrir; el historial completo se pide aparte. */
+const RECENT_MONTHS = 13
+const isoDay = (d: Date) => d.toISOString().slice(0, 10)
+
+async function snapshot(all: boolean): Promise<ApiSnapshot> {
+  const from = new Date(); from.setMonth(from.getMonth() - RECENT_MONTHS); from.setDate(1)
+  const optional = <T>(task: Promise<T>, fallback: T) => task.catch(e => {
+    if (e instanceof ApiError && (e.status === 401 || e.status === 419)) throw e
+    return fallback
+  })
+  const [wallets, categories, transactions, banks, subscriptions, pending, processed, reviews, configuration, settings, me, connections] = await Promise.all([
+    api.get<{data: ApiWallet[]}>(`${F}/wallets`, {include_inactive: 1}).then(r => r.data),
+    api.get<{data: ApiCategory[]}>(`${F}/categories`).then(r => r.data),
+    getAllPages<ApiTransaction>(`${F}/transactions`, all ? {per_page: 500} : {from: isoDay(from), per_page: 500}, 200),
+    api.get<{data: ApiBank[]}>(`${F}/banks`).then(r => r.data),
+    api.get<{data: ApiSubscription[]}>(`${F}/subscriptions`).then(r => r.data),
+    optional(api.get<{data: ApiBankEmail[]}>(`${F}/mail/emails`, {status: 'needs_review', per_page: 50, include: 'body'}).then(r => r.data), []),
+    optional(api.get<{data: ApiBankEmail[]}>(`${F}/mail/emails`, {status: 'processed', per_page: 50}).then(r => r.data), []),
+    optional(api.get<{data: {items: ApiReviewHistoryItem[]}}>(`${F}/reviews/history`, {limit: 50}).then(r => r.data.items), []),
+    optional(api.get<{data: {configuration: {category_wallets: Record<string, string>}}}>(`${F}/reviews/configuration`).then(r => r.data.configuration.category_wallets ?? {}), {}),
+    optional(api.get<{data: ApiSettings}>(`${F}/settings`).then(r => r.data), null),
+    optional(api.get<{user: ApiUser}>('/api/v1/auth/me').then(r => r.user), user ?? null),
+    optional(api.get<{data: ApiConnection[]}>('/api/v1/account/mcp-connections', {application: 'flowt'}).then(r => r.data), []),
+  ])
+  if (me) user = me
+  return {
+    wallets, categories, transactions, banks, subscriptions,
+    emails: [...pending, ...processed], reviews, categoryWallets: configuration,
+    settings, theme: me?.preferences?.theme ?? null, connections,
+  }
+}
+
+export interface Loaded {id: string; version: number; book: Book}
+let version = 0
+let current: Loaded | undefined
+let context: WriteContext = {categoryCodes: new Map(), subscriptionCategories: new Map(), receipts: new Set()}
+let complete = false
+
+export async function loadBook(a: Account, all = false): Promise<Loaded> {
+  const data = await wrap(snapshot(all))
+  complete = all
+  context = {
+    categoryCodes: new Map(data.categories.map(c => [c.id, c.code])),
+    subscriptionCategories: new Map(data.subscriptions.map(s => [s.id, s.category])),
+    receipts: new Set(data.transactions.filter(t => t.receipt).map(t => t.id)),
+  }
+  const local = readDevice(a.id)
+  const previous = current?.id === a.id ? current.book : undefined
+  const book = toBook(data, previous)
+  Object.assign(book.settings, Object.fromEntries(Object.entries(local).filter(([k]) => k in book.settings)))
+  if (local.dismissedServices) book.dismissedServices = local.dismissedServices
+  if (local.ignoredPrices) book.ignoredPrices = local.ignoredPrices
+  for (const w of book.wallets) Object.assign(w, local.looks?.wallets[w.id] ?? {})
+  for (const c of book.categories) Object.assign(c, local.looks?.categories[c.id] ?? {})
+  current = {id: a.id, version: ++version, book}
+  return current
+}
+
+const UNSUPPORTED = 'Esta operación todavía no se puede hacer desde aquí. Hazla desde la app actual o desde el asistente.'
+
+/**
+ * Aplica `op` sobre una copia para validar con las reglas de la pantalla y traduce el cambio a la API
+ * (`writes.ts`); con `remote`, la operación tiene su propia llamada y el diff de datos no se envía.
+ * Después se vuelve a leer todo: los saldos siempre son los del servidor.
+ */
+export async function updateBook(a: Account, expected: number, op: (b: Book) => void, remote?: Remote): Promise<Loaded> {
+  if (!current || current.id !== a.id) current = await loadBook(a, complete)
+  if (current.version !== expected) throw new AetherError('Los datos han cambiado. Revisa los cambios e inténtalo de nuevo.', 409)
+  const before = current.book
+  const draft = structuredClone(before)
+  op(draft)
+
+  const server: Record<string, unknown> = {}
+  if (draft.settings.period !== before.settings.period) server.period_start = draft.settings.period === 'salary' ? 'payroll' : draft.settings.period
+  if (draft.settings.small !== before.settings.small) server.small_purchase_threshold_minor = draft.settings.small
+  if (draft.settings.hours !== before.settings.hours) server.weekly_hours = draft.settings.hours ?? null
+
+  let steps: Awaited<ReturnType<typeof planWrites>> = []
+  if (!remote) {
+    try { steps = planWrites(before, draft, context) }
+    catch (e) { if (e instanceof UnsupportedWrite) throw new AetherError(UNSUPPORTED, 501); throw e }
+  }
+  writeDevice(a.id, draft)
+  try {
+    if (Object.keys(server).length) await wrap(api.put(`${F}/settings`, server))
+    if (draft.settings.theme !== before.settings.theme) await wrap(api.put('/api/v1/account/preferences', {theme: draft.settings.theme}))
+    if (remote) await wrap(remote())
+    else await wrap(runSteps(steps))
+  } finally {
+    // Aunque falle a medias, lo que sí se guardó tiene que verse.
+    if (remote || steps.length) current = await loadBook(a, complete)
+  }
+  if (!remote && !steps.length) current = {id: a.id, version: ++version, book: draft}
+  return current
+}
+
+/** Sin websockets en esta fase: se refresca al volver a la pestaña (store.ts) y cada minuto. */
+export function watchBook(refresh: () => void): () => void {
+  const timer = setInterval(() => { if (!document.hidden) refresh() }, 60_000)
+  const stop = onUnauthorized(() => refresh())
+  return () => { clearInterval(timer); stop() }
+}
+
+export async function listConnections() {
+  const {data} = await wrap(api.get<{data: ApiConnection[]}>('/api/v1/account/mcp-connections', {application: 'flowt'}))
+  return data.map(toConnection)
+}
+
+export async function revokeConnection(id: string): Promise<void> {
+  await wrap(api.delete(`/api/v1/account/mcp-connections/${encodeURIComponent(id)}`))
+}
+
+interface ApiScan {
+  merchant: string; date: string; total_minor: number; currency: string
+  category: {id: string; label: string} | null
+  lines: {description: string; amount_minor: number}[]
+}
+
+/** Lee un ticket con el lector del servidor (Gemini). */
+export async function scanReceipt(file: File): Promise<Ticket> {
+  const form = new FormData()
+  form.append('image', await fitImage(file), 'ticket.jpg')
+  const {data} = await wrap(apiUpload<{data: ApiScan}>(`${F}/receipts/scan`, form))
+  return {
+    merchant: data.merchant, date: data.date, total: data.total_minor, currency: data.currency,
+    ...(data.category ? {categoryId: data.category.id} : {}),
+    lines: data.lines.map(l => ({description: l.description, amount: l.amount_minor, people: []})),
+    people: [],
+  }
+}
+
+/** El servidor acepta hasta 2 MB: las fotos grandes se reducen a JPEG de 1600 px como máximo. */
+async function fitImage(file: File): Promise<Blob> {
+  if (file.size <= 1_900_000 && /^image\/(jpeg|png|webp)$/.test(file.type)) return file
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale)
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new AetherError('No se puede leer esta imagen.'))), 'image/jpeg', 0.85))
+}

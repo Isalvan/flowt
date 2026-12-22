@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f4f7fc">
+    <style>html{background:#f4f7fc}html[data-theme=dark]{background:#090f1d;color-scheme:dark}</style>
+    <script>
+      // Evita un primer fotograma blanco mientras se descargan los estilos.
+      try {
+        if (localStorage.getItem('flowt.color') === 'dark') {
+          document.documentElement.dataset.theme = 'dark'
+          document.querySelector('meta[name=theme-color]').content = '#090f1d'
+        }
+      } catch {}
+    </script>
+    <meta name="description" content="Organiza tus carteras, revisa tus gastos y planifica los próximos meses con Flowt.">
+    <link rel="icon" href="/flowt.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icon-192.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <title>Flowt · Finanzas personales</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>Activa JavaScript para abrir Flowt.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

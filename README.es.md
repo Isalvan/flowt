@@ -166,6 +166,7 @@ python main.py
 | `npm run lint` | Ejecuta ESLint |
 | `npm test` | Ejecuta las pruebas de Vitest |
 | `npm run test:rules` | Ejecuta las pruebas de las reglas de Firestore contra el emulador |
+| `npm run test:e2e` | Ejecuta las pruebas E2E de Playwright (build en modo API, a través de la demo; antes `npx playwright install chromium`) |
 | `npm run preview` | Sirve en local la versión compilada |
 
 Las pruebas del backend se ejecutan con `python -m pytest tracker-backend`.

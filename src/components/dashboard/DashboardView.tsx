@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, CalendarClock, Check, ChevronDown, Coins, Dices, FileText, Fingerprint, Landmark, LineChart, Lock, Percent, PieChart, Plus, ScanLine, TrendingUp, Waypoints } from "lucide-react";
+import { BarChart3, CalendarClock, Check, ChevronDown, Coins, Dices, Eye, FileText, Fingerprint, Landmark, LineChart, Lock, Percent, PieChart, Plus, ScanLine, TrendingUp, Waypoints } from "lucide-react";
 import type { Hucha, Movimiento, Suscripcion } from "../../types";
 import { usePrivacy } from "../../context/PrivacyContext";
 import { groupMovementsByMonth, parseMovimientoDate } from "../../utils/periodStats";
@@ -53,8 +53,12 @@ interface DashboardViewProps {
   userName?: string;
   /** Whether a privacy PIN exists yet; picks the wording of the locked state. */
   hasPin?: boolean;
+  /** False while the server hasn't said yet whether there is a PIN (no "Crear PIN" then). */
+  pinStatusKnown?: boolean;
   /** Opens the PIN prompt. With it, a locked dashboard shows one clear way in. */
   onUnlock?: () => void;
+  /** Sample account: figures were only hidden with the eye, there is no PIN to ask for. */
+  demo?: boolean;
   movimientos: Movimiento[];
   chartMovements: Movimiento[];
   chartMovementsLoading?: boolean;
@@ -95,7 +99,8 @@ interface DashboardViewProps {
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = (props) => {
-  const { isLocked, formatCurrency, biometricEnabled, openUnlockModal, pinReady } = usePrivacy();
+  const { isLocked, formatCurrency, biometricEnabled, openUnlockModal } = usePrivacy();
+  const pinKnown = props.pinStatusKnown ?? true;
   const { inicioPeriodo, cifraDestacada } = usePreferences();
   // On a phone, Inicio keeps what you check daily on top and folds the analysis cards.
   const isPhone = useMediaQuery(PHONE_QUERY);
@@ -275,13 +280,15 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
           style={step(1)}
         >
           <span className="grid h-16 w-16 place-items-center rounded-full border-[3px] border-sun-500 text-ink">
-            <Lock size={22} />
+            {props.demo ? <Eye size={22} /> : <Lock size={22} />}
           </span>
           <h3 className="font-title mt-6 text-balance text-2xl font-bold text-ink sm:text-3xl">
-            {props.hasPin || !pinReady ? "Tus datos están ocultos" : "Protege tus datos con un PIN"}
+            {props.demo ? "Cifras ocultas" : props.hasPin || !pinKnown ? "Tus datos están ocultos" : "Protege tus datos con un PIN"}
           </h3>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-soft">
-            {!pinReady
+            {props.demo
+              ? "Las has ocultado con el ojo. Son datos de ejemplo: puedes volver a verlas cuando quieras."
+              : !pinKnown
               ? "Comprobando tu PIN…"
               : props.hasPin
               ? biometricEnabled
@@ -292,13 +299,14 @@ export const DashboardView: React.FC<DashboardViewProps> = (props) => {
           <button
             type="button"
             onClick={props.onUnlock}
-            disabled={!pinReady}
-            className="dashboard-primary-button mt-7 !px-6 !py-3.5 !text-sm disabled:opacity-60"
+            disabled={!props.demo && !pinKnown}
+            aria-busy={!props.demo && !pinKnown}
+            className="dashboard-primary-button mt-7 !px-6 !py-3.5 !text-sm disabled:cursor-wait disabled:opacity-60"
           >
-            {props.hasPin && biometricEnabled ? <Fingerprint size={15} /> : <Lock size={15} />}
-            {props.hasPin || !pinReady ? "Desbloquear" : "Crear PIN"}
+            {props.demo ? <Eye size={15} /> : props.hasPin && biometricEnabled ? <Fingerprint size={15} /> : <Lock size={15} />}
+            {props.demo ? "Mostrar cifras" : props.hasPin || !pinKnown ? "Desbloquear" : "Crear PIN"}
           </button>
-          {props.hasPin && biometricEnabled && (
+          {!props.demo && props.hasPin && biometricEnabled && (
             <button type="button" className="mt-3 rounded-lg px-2 py-1 text-xs font-bold text-brand-ink underline-offset-4 hover:underline" onClick={() => openUnlockModal(undefined, { pinOnly: true })}>Usar el PIN</button>
           )}
           <p className="mt-4 hidden text-xs text-ink-faint md:block">

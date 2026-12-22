@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'android']),
+  globalIgnores(['dist', 'android', 'web']),
   {
     files: ['.github/scripts/*.mjs', 'scripts/*.mjs'],
     extends: [js.configs.recommended],
@@ -24,5 +24,11 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+  },
+  {
+    // Playwright fixtures call use(), which is not React's hook.
+    files: ['e2e/**/*.ts', 'e2e-backend/**/*.ts', 'playwright*.config.ts'],
+    languageOptions: { globals: globals.node },
+    rules: { 'react-hooks/rules-of-hooks': 'off' },
   },
 ])

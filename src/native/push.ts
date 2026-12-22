@@ -1,6 +1,8 @@
 import { PushNotifications } from '@capacitor/push-notifications';
 import { deleteDoc, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+import { isApiBackend } from '../api/backend';
+import { api } from '../api/client';
 
 // Must match the channel id in AndroidManifest.xml and tracker-backend/push.py.
 const CHANNEL_ID = 'movimientos';
@@ -11,11 +13,28 @@ async function deviceId(token: string): Promise<string> {
   return Array.from(new Uint8Array(digest).slice(0, 16), b => b.toString(16).padStart(2, '0')).join('');
 }
 
-let current: { uid: string; id: string } | null = null;
+let current: { uid: string; id: string; token: string } | null = null;
+
+/** Where this phone's token lives: Firestore push_tokens, or aether-backend's push devices. */
+async function saveToken(uid: string, id: string, token: string): Promise<void> {
+  if (isApiBackend) {
+    await api.put('/api/v1/account/push-devices', { application: 'flowt', token, platform: 'android' });
+    return;
+  }
+  await setDoc(doc(db, 'push_tokens', uid, 'devices', id), { token, platform: 'android', updated_at: serverTimestamp() });
+}
+
+async function forgetToken(device: { uid: string; id: string; token: string }): Promise<void> {
+  if (isApiBackend) {
+    await api.delete('/api/v1/account/push-devices', { token: device.token });
+    return;
+  }
+  await deleteDoc(doc(db, 'push_tokens', device.uid, 'devices', device.id));
+}
 
 /**
  * Asks Android for permission to notify, then saves this phone's FCM token under
- * push_tokens/{uid}/devices so the tracker can tell the owner about new movements.
+ * push_tokens/{uid}/devices (or, in API mode, in aether-backend) so the owner hears about new movements.
  * Safe to call on every sign-in: the token document is simply overwritten.
  */
 export async function enablePush(uid: string): Promise<void> {
@@ -36,10 +55,8 @@ export async function enablePush(uid: string): Promise<void> {
   await PushNotifications.removeAllListeners();
   await PushNotifications.addListener('registration', ({ value: token }) => {
     void deviceId(token).then(async id => {
-      await setDoc(doc(db, 'push_tokens', uid, 'devices', id), {
-        token, platform: 'android', updated_at: serverTimestamp(),
-      });
-      current = { uid, id };
+      await saveToken(uid, id, token);
+      current = { uid, id, token };
     }).catch(error => console.error('Push token could not be saved:', error));
   });
   await PushNotifications.addListener('registrationError', ({ error }) => {
@@ -52,7 +69,7 @@ export async function enablePush(uid: string): Promise<void> {
 export async function disablePush(): Promise<void> {
   const device = current;
   current = null;
-  if (device) await deleteDoc(doc(db, 'push_tokens', device.uid, 'devices', device.id)).catch(() => undefined);
+  if (device) await forgetToken(device).catch(() => undefined);
   await PushNotifications.unregister().catch(() => undefined);
   await PushNotifications.removeAllListeners().catch(() => undefined);
 }

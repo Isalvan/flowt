@@ -3,8 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ProfilePanel } from './ProfilePanel';
 
 const privacy = vi.hoisted(() => ({
-  pinReady: true,
-  hasPin: true, isLocked: false, biometricAvailable: true, biometricEnabled: false,
+  hasPin: true, pinStatusKnown: true, isLocked: false, biometricAvailable: true, biometricEnabled: false,
   enableBiometric: vi.fn(), disableBiometric: vi.fn(), openUnlockModal: vi.fn(),
 }));
 vi.mock('../../context/PrivacyContext', () => ({ usePrivacy: () => privacy }));
@@ -14,7 +13,7 @@ vi.mock('../../context/PreferencesContext', () => ({ usePreferences: () => ({
 const show = () => render(<ProfilePanel isOpen user={null} onClose={vi.fn()} onLogout={vi.fn()} />);
 beforeEach(() => {
   vi.resetAllMocks();
-  Object.assign(privacy, { hasPin: true, isLocked: false, biometricAvailable: true, biometricEnabled: false });
+  Object.assign(privacy, { hasPin: true, pinStatusKnown: true, isLocked: false, biometricAvailable: true, biometricEnabled: false });
   privacy.enableBiometric.mockResolvedValue(true);
 });
 afterEach(cleanup);
