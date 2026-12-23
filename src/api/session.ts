@@ -41,12 +41,18 @@ export const subscribeApiSession = (listener: () => void): (() => void) => {
 
 export const useApiSession = (): ApiSessionState => useSyncExternalStore(subscribeApiSession, getApiSession, getApiSession);
 
-/** Flowt has to be available to the account and activated; activate it once if it is only available. */
-async function ensureFlowtActive(): Promise<{ active: boolean; hubUrl: string | null }> {
-  const { data } = await api.get<{ data: (ApiApplication & { activated?: boolean })[] }>('/api/v1/applications');
+type CatalogApplication = ApiApplication & { activated?: boolean };
+
+async function listApplications(): Promise<{ flowt: CatalogApplication | undefined; hubUrl: string | null }> {
+  const { data } = await api.get<{ data: CatalogApplication[] }>('/api/v1/applications');
   const hub = data.find(app => app.key === 'aether-hub');
   const hubUrl = typeof hub?.frontend_url === 'string' && hub.frontend_url ? hub.frontend_url : null;
-  const flowt = data.find(app => app.key === 'flowt');
+  return { flowt: data.find(app => app.key === 'flowt'), hubUrl };
+}
+
+/** Flowt has to be available to the account and activated; activate it once if it is only available. */
+async function ensureFlowtActive(): Promise<{ active: boolean; hubUrl: string | null }> {
+  const { flowt, hubUrl } = await listApplications();
   if (!flowt) return { active: false, hubUrl };
   if (flowt.activated) return { active: true, hubUrl };
   try {
@@ -63,6 +69,27 @@ let loadingId = 0;
 let revalidating: Promise<RevalidateResult> | null = null;
 let revalidatingId = 0;
 let resetToken = 0;
+
+let checkingAccess: Promise<void> | null = null;
+
+/** Access may have been removed while Flowt is open: look at the catalog again, without activating anything. */
+export function checkApiAccess(): Promise<void> {
+  if (checkingAccess) return checkingAccess;
+  if (state.status !== 'signed-in') return Promise.resolve();
+  const token = resetToken;
+  const startEpoch = state.epoch;
+  checkingAccess = (async () => {
+    try {
+      const { flowt, hubUrl } = await listApplications();
+      if (flowt || token !== resetToken || state.epoch !== startEpoch || state.status !== 'signed-in') return;
+      // The new epoch resets local screens, as when signing out.
+      set({ status: 'no-access', error: null, hubUrl, epoch: state.epoch + 1 });
+    } catch {
+      /* The next rejected request tries again. */
+    }
+  })().finally(() => { checkingAccess = null; });
+  return checkingAccess;
+}
 
 export function refreshApiSession(): Promise<void> {
   if (loading) return loading;
@@ -458,6 +485,7 @@ export function resetApiSessionForTests(next: Partial<ApiSessionState> = {}): vo
   revalidatingId += 1;
   loading = null;
   revalidating = null;
+  checkingAccess = null;
   reauthResult = null;
   googleLoginCompleted = false;
   lastHandledNonce = null;

@@ -155,11 +155,17 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
         }
       }, 150);
     });
+    return () => { off(); if (timer) clearTimeout(timer); };
+  }, [active, sessionUserId, load]);
+
+  // También con Flowt bloqueada (así arranca): si le quitan el acceso, la pantalla se cierra igual.
+  useEffect(() => {
+    if (!sessionUserId) return;
     let close: (() => void) | null = null;
     let cancelled = false;
     void connectRealtime(sessionUserId).then(c => { if (cancelled) c(); else close = c; });
-    return () => { cancelled = true; off(); close?.(); if (timer) clearTimeout(timer); };
-  }, [active, sessionUserId, load]);
+    return () => { cancelled = true; close?.(); };
+  }, [sessionUserId]);
 
   const ctx = useMemo(() => mappingContext(wallets, categories), [wallets, categories]);
   const huchas: Hucha[] = useMemo(() => wallets.map(toHucha).sort((a, b) => a.orden - b.orden), [wallets]);

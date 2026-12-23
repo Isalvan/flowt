@@ -44,7 +44,7 @@ import { CategoriesProvider } from './context/CategoriesContext';
 import { BanksProvider } from './context/BanksContext';
 import { ApiBanksProvider } from './context/api/ApiBanksProvider';
 import { ApiCategoriesProvider } from './context/api/ApiCategoriesProvider';
-import { isApiBackend } from './api/backend';
+import { BUILD_HUB_URL, isApiBackend } from './api/backend';
 import { ApiError } from './api/client';
 import { loginWithPassword, logoutApi, startGoogleLogin, useApiSession } from './api/session';
 // The app always starts locked, so the PIN modal is on the critical path: keep it in the entry chunk.
@@ -519,7 +519,7 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
         onLogin={handleLogin}
         onDemo={() => setForceDemo(true)}
         accessDenied={accessDenied}
-        {...(isApiBackend ? { onPasswordLogin: loginWithPassword, error: apiSession.error } : {})}
+        {...(isApiBackend ? { onPasswordLogin: loginWithPassword, error: apiSession.error, hubUrl: apiSession.hubUrl ?? BUILD_HUB_URL } : {})}
       />
     );
   }
