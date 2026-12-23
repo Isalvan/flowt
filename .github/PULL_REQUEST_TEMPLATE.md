@@ -2,6 +2,10 @@
 
 <!-- Explica qué cambia y por qué. -->
 
+Decisiones: 
+
+<!-- Lo que ha decidido Alvaro en este cambio, o «ninguna». -->
+
 ## Issue relacionado
 
 <!-- Ejemplo: Closes #123 -->
