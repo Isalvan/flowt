@@ -81,6 +81,14 @@ export const onUnauthorized = (listener: (status: 401 | 419, path: string) => vo
   return () => unauthorizedListeners.delete(listener);
 };
 
+/** Listeners for 403 answers: access to the app may have just been removed. */
+const forbiddenListeners = new Set<(path: string) => void>();
+export const onForbidden = (listener: (path: string) => void): (() => void) => {
+  forbiddenListeners.add(listener);
+  return () => forbiddenListeners.delete(listener);
+};
+export const notifyForbidden = (path: string): void => { forbiddenListeners.forEach(listener => listener(path)); };
+
 /** Optional check before retrying a write after a 419: return false to abort the retry (e.g. account switched). */
 type BeforeCsrfRetry = (path: string) => Promise<boolean> | boolean;
 let beforeCsrfRetry: BeforeCsrfRetry | null = null;
@@ -158,6 +166,7 @@ export async function apiRequest<T = unknown>(method: string, path: string, opti
     if (response.status === 401 || response.status === 419) {
       unauthorizedListeners.forEach(listener => listener(response.status as 401 | 419, path));
     }
+    if (response.status === 403) notifyForbidden(path);
     throw new ApiError(response.status, message, errors, body);
   }
   if (write) writeListeners.forEach(listener => listener(path));

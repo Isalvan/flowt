@@ -2,7 +2,7 @@ import { auth } from '../firebase';
 import type { TicketScanResult } from '../types';
 import { MOVEMENT_CATEGORIES, validCategory } from './movementSuggestions';
 import { isApiBackend } from '../api/backend';
-import { API_BASE_URL, ApiError, ensureCsrfCookie, readXsrfCookie } from '../api/client';
+import { API_BASE_URL, ApiError, ensureCsrfCookie, readXsrfCookie, notifyForbidden } from '../api/client';
 
 export const hasTicketApi = () => isApiBackend || !!import.meta.env.VITE_REVIEW_API_URL;
 
@@ -43,6 +43,7 @@ async function scanTicketWithApi(image: string, mime: 'image/jpeg', signal?: Abo
   }
   const body = await response.json().catch(() => null) as { data?: ApiReceiptScan; message?: string } | null;
   if (!response.ok) {
+    if (response.status === 403) notifyForbidden('/api/v1/flowt/receipts/scan');
     if (response.status === 422 && typeof body?.message === 'string') throw new ApiError(422, body.message);
     throw new Error(errorMessages[response.status] || 'No se ha podido leer el ticket. Inténtalo de nuevo.');
   }

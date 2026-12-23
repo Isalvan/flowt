@@ -3,8 +3,8 @@
  * guide asks for (window focus, and every write of our own). Listeners refetch from the
  * REST API; notices never carry amounts or concepts.
  */
-import { API_BASE_URL, onApiWrite, readXsrfCookie, ensureCsrfCookie } from './client';
-import { isApiSessionActive, revalidateApiSession } from './session';
+import { API_BASE_URL, onApiWrite, onForbidden, readXsrfCookie, ensureCsrfCookie } from './client';
+import { checkApiAccess, isApiSessionActive, revalidateApiSession } from './session';
 import type { ResourceChangedEvent } from './types';
 
 type ChannelAuthCallback = (error: Error | null, data: { auth: string; channel_data?: string } | null) => void;
@@ -44,6 +44,11 @@ export const onResourceChanged = (listener: Listener): (() => void) => {
 };
 
 export const emitResourceChanged = (event: ResourceChangedEvent): void => {
+  // Los cambios de acceso no recargan datos: solo se comprueba si sigue teniendo Flowt.
+  if (event.resource === 'access') {
+    if (event.app === 'flowt') void checkApiAccess();
+    return;
+  }
   listeners.forEach(listener => listener(event));
 };
 
@@ -67,6 +72,10 @@ export async function connectRealtime(userId: string): Promise<() => void> {
   let closed = false;
   const offWrite = onApiWrite(path => {
     if (!path.startsWith('/api/v1/auth/')) emitResourceChanged(ALL_FLOWT);
+  });
+  // Sin websocket, la primera petición de Flowt rechazada delata que le han quitado el acceso.
+  const offForbidden = onForbidden(path => {
+    if (path.startsWith('/api/v1/flowt/')) void checkApiAccess();
   });
   const onFocus = () => {
     void revalidateApiSession().then(result => {
@@ -108,6 +117,7 @@ export async function connectRealtime(userId: string): Promise<() => void> {
   const close = () => {
     closed = true;
     offWrite();
+    offForbidden();
     window.removeEventListener('focus', onFocus);
     leave();
     if (disconnect === close) disconnect = null;

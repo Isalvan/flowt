@@ -8,6 +8,8 @@ interface LoginScreenProps {
   onDemo: () => void;
   /** The account that just signed in is not allowed to use Flowt. */
   accessDenied?: boolean;
+  /** Aether Hub, where access is managed (API mode). */
+  hubUrl?: string | null;
   /** Aether account (API mode): email and password, besides Google. */
   onPasswordLogin?: (email: string, password: string) => Promise<void>;
   /** Why the last sign-in failed. */
@@ -127,7 +129,7 @@ const SplitPreview = () => (
   </div>
 );
 
-export function LoginScreen({ onLogin, onDemo, accessDenied = false, onPasswordLogin, error = null }: LoginScreenProps) {
+export function LoginScreen({ onLogin, onDemo, accessDenied = false, hubUrl = null, onPasswordLogin, error = null }: LoginScreenProps) {
   return (
     <main className="app-canvas min-h-dvh font-sans">
       <div className="mx-auto grid min-h-dvh w-full max-w-6xl content-center items-center gap-8 px-5 py-8 sm:px-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
@@ -136,6 +138,15 @@ export function LoginScreen({ onLogin, onDemo, accessDenied = false, onPasswordL
             <FlowtLogo size={34} animated />
             <span className="font-display text-2xl font-bold tracking-tight text-ink">Flowt</span>
           </div>
+
+          {/* Arriba: en el móvil, debajo del formulario no se vería al cortarse. */}
+          {accessDenied && (
+            <p role="alert" className="notice is-danger mt-6 max-w-lg">
+              {hubUrl
+                ? <>Esta cuenta no tiene acceso a Flowt. <a href={hubUrl} className="font-bold underline">Abrir el Hub</a></>
+                : 'Esta cuenta no tiene acceso. Flowt es privada; puedes explorar la demo.'}
+            </p>
+          )}
 
           <h1
             className="rise mt-7 text-[2.75rem] font-bold leading-[0.98] tracking-[-0.04em] text-ink sm:text-6xl lg:mt-10 lg:text-7xl"
@@ -189,12 +200,6 @@ export function LoginScreen({ onLogin, onDemo, accessDenied = false, onPasswordL
 
           {error && (
             <p role="alert" className="notice is-danger mt-4 max-w-lg">{error}</p>
-          )}
-
-          {accessDenied && (
-            <p role="alert" className="notice is-danger mt-4 max-w-lg">
-              Esta cuenta no tiene acceso. Flowt es privada; puedes explorar la demo.
-            </p>
           )}
 
           <p
