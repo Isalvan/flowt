@@ -671,7 +671,8 @@ export const useApiFinanceData = (enabled = true): FinanceData => {
       const occurred_at = toApiDateTime(movData.fecha_operacion);
       if (isCashWithdrawal) {
         const cash = await activeCashWallet();
-        await api.post(`${F}/transactions`, { kind: 'transfer', concept: `Retirada de efectivo: ${concept}`, amount_minor, occurred_at, from_wallet_id: movData.hucha_origen_id, to_wallet_id: cash.id });
+        const bankId = await bankIdForName(movData.banco);
+        await api.post(`${F}/transactions`, { kind: 'transfer', concept: `Retirada de efectivo: ${concept}`, amount_minor, occurred_at, from_wallet_id: movData.hucha_origen_id, to_wallet_id: cash.id, ...(bankId ? { financial_account_id: bankId } : {}) });
         showToast('Movimiento registrado correctamente', 'success');
         return;
       }
