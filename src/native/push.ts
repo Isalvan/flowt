@@ -3,6 +3,8 @@ import { deleteDoc, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { isApiBackend } from '../api/backend';
 import { api } from '../api/client';
+import { insideAether } from './platform';
+import { standaloneInstalled } from './standalone';
 
 // Must match the channel id in AndroidManifest.xml and tracker-backend/push.py.
 const CHANNEL_ID = 'movimientos';
@@ -38,6 +40,11 @@ async function forgetToken(device: { uid: string; id: string; token: string }): 
  * Safe to call on every sign-in: the token document is simply overwritten.
  */
 export async function enablePush(uid: string): Promise<void> {
+  if (insideAether() && await standaloneInstalled()) {
+    // Aether may have been notifying before the Flowt app was installed.
+    await disablePush();
+    return;
+  }
   let permission = await PushNotifications.checkPermissions();
   if (permission.receive === 'prompt' || permission.receive === 'prompt-with-rationale') {
     permission = await PushNotifications.requestPermissions();
