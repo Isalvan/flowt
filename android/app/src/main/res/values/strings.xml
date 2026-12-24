@@ -4,4 +4,7 @@
     <string name="title_activity_main">Flowt</string>
     <string name="package_name">com.isalvan.flowt</string>
     <string name="custom_url_scheme">com.isalvan.flowt</string>
+    <!-- Actualizaciones sin cable (AutoUpdate.java): de dónde se bajan version.json y el APK. -->
+    <string name="update_url" translatable="false">https://github.com/Isalvan/flowt/releases/download/android/</string>
+    <string name="update_apk" translatable="false">flowt.apk</string>
 </resources>
