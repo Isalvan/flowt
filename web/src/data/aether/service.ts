@@ -117,15 +117,18 @@ async function snapshot(id: string, all: boolean, ticket: number): Promise<ApiSn
     connections: () => optional(api.get<{data: ApiConnection[]}>('/api/v1/account/mcp-connections', {application: 'flowt'}).then(r => r.data), []),
     questions: () => optional(api.get<{data: ApiReviewQuestions}>(`${F}/reviews/questions`).then(r => r.data), {items: [], errors: []}),
   }
-  const known = cache?.id === id && cache.all === all ? cache : undefined
-  // Sin nada marcado (entrar, volver a la ventana, sondeo) se relee todo.
-  const partial = known && !everything && dirty.size > 0
+  const known = cache?.id === id ? cache : undefined
+  // Sin nada marcado (entrar, volver a la ventana, sondeo) se relee todo; al pedir el historial, los movimientos.
+  const wider = known && all && !known.all
+  if (known && known.all !== all) dirty.add('transactions')
+  const partial = known && !everything && (dirty.size > 0 || wider)
   const wanted = partial ? [...dirty] : Object.keys(loaders) as Part[]
   dirty = new Set(); everything = false
   let values: unknown[]
   try { values = await Promise.all(wanted.map(part => loaders[part]())) }
   catch (e) { for (const part of wanted) dirty.add(part); throw e }
   const next = known ?? (cache = {id, all, parts: {}, read: {}})
+  next.all = all
   // Una lectura que empezó antes no pisa lo que ya trajo otra posterior.
   wanted.forEach((part, i) => {
     if ((next.read[part] ?? 0) > ticket) return
@@ -197,6 +200,7 @@ export async function updateBook(a: Account, expected: number, op: (b: Book) => 
     catch (e) { if (e instanceof UnsupportedWrite) throw new AetherError(UNSUPPORTED, 501); throw e }
   }
   writeDevice(a.id, draft)
+  let saved = false
   try {
     if (Object.keys(server).length) await wrap(api.put(`${F}/settings`, server))
     if (draft.settings.theme !== before.settings.theme) await wrap(api.put('/api/v1/account/preferences', {theme: draft.settings.theme}))
@@ -206,9 +210,19 @@ export async function updateBook(a: Account, expected: number, op: (b: Book) => 
     const touched = (key: 'subscriptions' | 'categories' | 'mail' | 'connections') => JSON.stringify(before[key]) !== JSON.stringify(draft[key])
     for (const resource of ['transactions', 'wallets', ...(touched('subscriptions') ? ['subscriptions'] : []), ...(touched('categories') ? ['categories'] : []),
       ...(touched('mail') ? ['bank_emails'] : []), ...(touched('connections') ? ['connections'] : []), ...(Object.keys(server).length ? ['settings'] : [])]) invalidate(resource)
+    saved = true
   } finally {
     // Aunque falle a medias, lo que sí se guardó tiene que verse.
-    if (remote || steps.length) current = await loadBook(a, complete)
+    if (remote || steps.length) {
+      lastWrite = Date.now()
+      try { current = await loadBook(a, complete) }
+      catch (e) {
+        // Lo guardado, guardado está: si falla solo la relectura no se avisa de error, o se repetiría el cambio.
+        everything = true
+        if (!saved || (e instanceof ApiError && (e.status === 401 || e.status === 419))) throw e
+        current = {id: a.id, version: ++version, book: draft}
+      }
+    }
   }
   if (!remote && !steps.length) {
     applied = ++started
@@ -218,6 +232,9 @@ export async function updateBook(a: Account, expected: number, op: (b: Book) => 
 }
 
 const REFRESH_DELAY = 600
+/** El servidor avisa también de lo que acabamos de guardar y ya releer: esos avisos se juntan y esperan. */
+const ECHO_WINDOW = 10_000, ECHO_DELAY = 15_000
+let lastWrite = 0
 
 /** Avisos al momento por websocket (Reverb). Sin él, se relee al volver a la ventana y cada minuto. */
 export function watchBook(a: Account, refresh: () => void): () => void {
@@ -227,7 +244,7 @@ export function watchBook(a: Account, refresh: () => void): () => void {
     invalidate(event.resource)
     // Un solo cambio puede avisar de varias cosas a la vez (movimiento, cartera, banco).
     clearTimeout(timer)
-    timer = setTimeout(refresh, REFRESH_DELAY)
+    timer = setTimeout(refresh, Date.now() - lastWrite < ECHO_WINDOW ? ECHO_DELAY : REFRESH_DELAY)
   })
   void connectRealtime(a.id).then(end => { if (closed) end(); else close = end })
   const poll = import.meta.env.VITE_REVERB_APP_KEY ? undefined : setInterval(() => { if (!document.hidden) refresh() }, 60_000)
