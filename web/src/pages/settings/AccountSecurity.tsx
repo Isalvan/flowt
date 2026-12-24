@@ -1,9 +1,10 @@
 import {useEffect,useState} from 'react'
 import {ArrowRightLeft,Bell,BookOpen,Clock3,Eye,EyeOff,Fingerprint,KeyRound,Keyboard,LockKeyhole,LogOut,Plus,ShieldCheck,Trash2,Undo2,Wallet,type LucideIcon} from 'lucide-react'
 import {createMovement,editWallet,openHistory,transferFunds} from '../../actions'
-import {configureDevice,setPin,supportsDevice} from '../../data/security'
+import {configureDevice,hasServerPin,setPin,supportsDevice} from '../../data/security'
 import {isOnlineAccount} from '../../data/service'
 import {ensure} from '../../domain/common'
+import type {Account} from '../../domain/model'
 import {closeDialog,commit,getState,go,lock,logout,notify,openDialog,patch,protect,resetDemo,useAccount,useApp,useBook} from '../../store'
 import {Mark} from '../../ui/icons'
 import {Badge,Button,Field,Form,IconButton,Note,Panel,Row,Switch,confirmDialog,useTask} from '../../ui/kit'
@@ -30,17 +31,18 @@ function PinInput({label,value,onChange,autoFocus=false,id}:{label:string;value:
   </Field>
 }
 
-function PinForm({mode,accountId,hadCredential}:{mode:'create'|'change';accountId:string;hadCredential:boolean}){
+function PinForm({mode,account,hadCredential}:{mode:'create'|'change';account:Account;hadCredential:boolean}){
   const [pin,setPinValue]=useState('')
   const [confirm,setConfirm]=useState('')
   const ready=pin.length===4&&confirm.length===4
+  const server=hasServerPin(account)
   return <Form
     submit={mode==='create'?'Guardar PIN':'Actualizar PIN'}
     disabled={!ready}
     onSubmit={async()=>{
       ensure(/^\d{4}$/.test(pin),'El PIN debe tener cuatro cifras.')
       ensure(pin===confirm,'Los dos PIN no coinciden.')
-      const next=await setPin(accountId,pin)
+      const next=await setPin(account,pin)
       patch({security:next})
       closeDialog()
       notify(mode==='create'?'PIN de cuatro cifras configurado':'PIN actualizado')
@@ -48,10 +50,10 @@ function PinForm({mode,accountId,hadCredential}:{mode:'create'|'change';accountI
   >
     <p className="body-copy">
       {mode==='create'
-        ?'Este PIN protegerá tus datos al abrir Flowt en este dispositivo y antes de realizar cambios de seguridad.'
-        :'Introduce y confirma un nuevo PIN de cuatro cifras para este dispositivo.'}
+        ?'Este PIN protegerá tus datos al abrir Flowt'+(server?'':' en este dispositivo')+' y antes de realizar cambios de seguridad.'
+        :'Introduce y confirma un nuevo PIN de cuatro cifras'+(server?'.':' para este dispositivo.')}
     </p>
-    {mode==='change'&&hadCredential&&(
+    {mode==='change'&&hadCredential&&!server&&(
       <Note tone="warn">Al cambiar el PIN se desactivará la credencial del dispositivo. Podrás volver a activarla después.</Note>
     )}
     <div className="grid-2">
@@ -61,6 +63,8 @@ function PinForm({mode,accountId,hadCredential}:{mode:'create'|'change';accountI
     {confirm.length===4&&pin.length===4&&pin!==confirm&&<Note tone="error">Los dos PIN no coinciden.</Note>}
   </Form>
 }
+
+const canRecover=(a:Account)=>a.mode==='google'||!!a.google
 
 const shortcutList:[string,string,(()=>void)|undefined,LucideIcon][]=[
   ['N','Crear una cartera',()=>editWallet(),Wallet],
@@ -90,6 +94,7 @@ export function AccountSecurityTab(){
   const online=isOnlineAccount(account)
   const demo=account.mode==='demo'
   const hasPin=!!security?.digest
+  const serverPin=hasServerPin(account)
   const hasCredential=!!security?.credential
   const native=typeof window!=='undefined'&&!!window.FlowtNative
   const canNotify=native&&online
@@ -102,26 +107,26 @@ export function AccountSecurityTab(){
       :<Badge>Cuenta local de prueba</Badge>
 
   const openPinDialog=(mode:'create'|'change')=>{
-    openDialog(mode==='create'?'Configurar PIN':'Cambiar PIN',<PinForm mode={mode} accountId={account.id} hadCredential={hasCredential}/>,{width:'narrow'})
+    openDialog(mode==='create'?'Configurar PIN':'Cambiar PIN',<PinForm mode={mode} account={account} hadCredential={hasCredential}/>,{width:'narrow'})
   }
 
-  const handleChangePin=()=>protect(()=>openPinDialog('change'))
+  const handleChangePin=()=>protect(()=>openPinDialog('change'),true)
 
   const handleRemovePin=()=>protect(()=>{
     confirmDialog(
       '¿Eliminar el PIN?',
       <>
-        <p>Flowt dejará de pedir un PIN en este dispositivo.</p>
+        <p>{serverPin?'La próxima vez que abras Flowt te pedirá crear uno nuevo para ver tus datos.':'Flowt dejará de pedir un PIN en este dispositivo.'}</p>
         {hasCredential&&<p>También se desactivará el desbloqueo mediante la credencial del dispositivo.</p>}
       </>,
       async()=>{
-        const next=await setPin(account.id)
+        const next=await setPin(account)
         patch({security:next})
         notify('PIN eliminado')
       },
       'Eliminar PIN'
     )
-  })
+  },true)
 
   const handleDeviceToggle=(enable:boolean)=>{
     if(!security?.digest)return
@@ -244,7 +249,7 @@ export function AccountSecurityTab(){
             icon={<Mark icon={KeyRound} color="var(--accent)" size={36}/>}
             title="PIN de cuatro cifras"
             description={hasPin
-              ?'Protege el acceso al abrir Flowt y las acciones sensibles. Tras intentos fallidos se aplican esperas crecientes de hasta 30 s.'
+              ?'Protege el acceso al abrir Flowt y las acciones sensibles. '+(serverPin?'Tras cinco intentos fallidos se bloquea unos minutos.':'Tras intentos fallidos se aplican esperas crecientes de hasta 30 s.')
               :'Añade un PIN de cuatro cifras para bloquear el acceso en este dispositivo.'}
             tail={hasPin
               ?<div className="inline wrap">
@@ -273,7 +278,7 @@ export function AccountSecurityTab(){
         </div>
         {deviceTask.alert}
         <Note tone="neutral">
-          {account.mode==='google'
+          {canRecover(account)
             ?'Si olvidas el PIN, podrás recuperar el acceso desde la pantalla de bloqueo verificando de nuevo esta misma cuenta de Google.'
             :demo
               ?'Si olvidas el PIN en la demo, puedes salir o restablecer los datos de ejemplo en este dispositivo.'

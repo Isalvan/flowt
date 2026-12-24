@@ -1,9 +1,14 @@
+import {rememberSignedIn} from './entry'
+import {silenceErrors} from './utils/errors'
 import {useEffect,useSyncExternalStore} from 'react'
 import type {ReactNode} from 'react'
 import type {Account,Book,Settings} from './domain/model'
 import {uid, ensure, today} from './domain/common'
 import {device,isOnlineAccount,serviceFor,storedAccount,remember,signOutService,ServiceError,type Operation,type Security,type Version} from './data/service'
-import {aetherEnabled} from './data/aether/service'
+import {aetherEnabled,toAccount} from './data/aether/service'
+import {forgetPin,removePin} from './data/aether/pin'
+import {getApiSession,refreshApiSession,startApiSession,subscribeApiSession,takeGoogleReauthResult} from './data/aether/session'
+import {hasServerPin,loadSecurity} from './data/security'
 import type {Remote} from './data/aether/writes'
 import {demo} from './data/catalog'
 import {maskAmounts} from './ui/format'
@@ -17,9 +22,16 @@ export type HistoryStatus='idle'|'loading'|'ready'|'error'
 export interface Moment{source?:string;destinations:string[];goals:string[]}
 type State={
   page:Page;query:URLSearchParams
-  status:'loading'|'error'|'public'|'locked'|'ready'
+  status:'loading'|'error'|'public'|'denied'|'locked'|'ready'
   account?:Account;data?:Version;security?:Security;history:HistoryStatus
   afterUnlock?:(()=>void); verification?:boolean; lockPrompt:boolean
+  /** La acción que espera necesita el PIN escrito: la huella no sirve. */
+  pinOnly?:boolean
+  /** Al abrir se ofrece la huella sin tocar nada; después de bloquear a mano, no. */
+  autoUnlock?:boolean
+  hubUrl?:string
+  /** Por qué no se pudo entrar o se cerró la sesión, para la pantalla de acceso. */
+  notice?:string
   error?:string;syncError?:string;panels:Panel[]
   toast?:{id:string;error?:boolean;message:string;moment?:Moment}
   theme:'light'|'dark';conceal:boolean;busy:boolean;day:string
@@ -93,7 +105,7 @@ export async function refresh(){
   const a=state.account,epoch=generation
   if(!a)return
   try{
-    const security=await device.security(a.id)
+    const security=await loadSecurity(a)
     if(epoch!==generation)return
     if(state.security?.digest!==security.digest&&security.digest&&state.status==='ready')lock()
     patch({security})
@@ -108,30 +120,91 @@ async function loadUnlocked(a:Account,epoch:number){
   if(generation!==epoch)return
   ensure(v.id===a.id,'La sesión ha cambiado. Vuelve a identificarte.')
   applyVersion(v,{status:'ready',history:isOnlineAccount(a)?'idle':'ready',lockPrompt:false,verification:false,error:undefined,afterUnlock:undefined})
+  if(window.FlowtNative&&isOnlineAccount(a)&&v.book.settings.notifications!==false)void window.FlowtNative.registerNotifications().catch(e=>console.error('Push could not be enabled:',e))
   if(!(aetherEnabled&&isOnlineAccount(a))&&v.book.subscriptions.some(s=>s.cancelOn&&s.cancelOn<=today()))await commit(()=>{})
 }
 export async function signIn(a:Account,recovered=false){
   stopWatching()
   const epoch=++generation
   patch({status:'loading',data:undefined,account:a,security:undefined,toast:undefined,syncError:undefined,history:'idle',panels:[],conceal:false,busy:false,error:undefined,verification:false,afterUnlock:undefined})
-  const s=await device.security(a.id)
+  remember(a)
+  silenceErrors(a.mode==='demo')
+  if(hasServerPin(a)){await openServerAccount(a,epoch);return}
+  const s=await loadSecurity(a)
   if(epoch!==generation)return
-  remember(a);patch({security:s})
+  patch({security:s})
   stopWatching=serviceFor(a).watch(a,()=>void refresh())
   if(state.page==='acceso')go('resumen',{},true)
   if(s.digest||(recovered&&a.mode!=='demo')){patch({status:'locked',lockPrompt:true});return}
   await loadUnlocked(a,epoch)
 }
+const pause=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms))
+/**
+ * Con aether-backend siempre se abre bloqueado. Hasta que el servidor dice si hay PIN se sigue
+ * preguntando (2 s, 4 s… hasta 30 s): nunca se supone que no hay ni se ofrece crear otro.
+ */
+async function openServerAccount(a:Account,epoch:number){
+  if(state.page==='acceso')go('resumen',{},true)
+  patch({status:'locked',lockPrompt:true,autoUnlock:true,notice:undefined})
+  stopWatching=serviceFor(a).watch(a,()=>void refresh())
+  let security:Security|undefined
+  for(let attempt=0;!security;attempt++){
+    try{security=await loadSecurity(a)}
+    catch{
+      if(epoch!==generation)return
+      await pause(Math.min(30_000,2_000*2**attempt))
+    }
+    if(epoch!==generation)return
+  }
+  const reauth=takeGoogleReauthResult()
+  if(reauth?.ok&&security.digest){
+    try{security=await removePin(a.id,true)}
+    catch{notify('No se pudo verificar la identidad.',true)}
+  }else if(reauth&&!reauth.ok)notify(reauth.message,true)
+  if(epoch===generation)patch({security,...(reauth?{autoUnlock:false}:{})})
+}
+function leave(part:Partial<State>){
+  ++generation;stopWatching();forgetPin()
+  patch({account:undefined,data:undefined,security:undefined,panels:[],toast:undefined,lockPrompt:false,afterUnlock:undefined,verification:false,error:undefined,notice:undefined,conceal:false,history:'idle',busy:false,...part})
+}
+/** La sesión de Aether manda: cambia de cuenta, se cierra o pierde el acceso aunque Flowt esté abierto. */
+function followSession(){
+  const {status,user,error,hubUrl}=getApiSession()
+  if(state.account?.id===demo.id)return
+  patch({hubUrl:hubUrl??undefined})
+  if(status!=='loading'&&status!=='error')rememberSignedIn(status==='signed-in')
+  if(status==='signed-in'&&user){
+    if(state.account?.id!==user.id)void signIn(toAccount(user),true).catch(e=>patch({status:'error',error:message(e)}))
+  }else if(status==='loading')leave({status:'loading'})
+  else if(status==='no-access')leave({status:'denied'})
+  else if(status==='error')leave({status:'error',error:error??undefined})
+  else leave({status:'public',notice:error??undefined})
+}
+let following=false
+function startSession(){
+  if(following){void refreshApiSession();return}
+  following=true
+  subscribeApiSession(followSession)
+  startApiSession()
+}
 export async function boot(){
   patch({status:'loading',error:undefined})
   try{
     const a=await storedAccount()
+    if(aetherEnabled&&!a){startSession();return}
     if(a)await signIn(a,true)
     else patch({status:'public',account:undefined,data:undefined})
   }catch(e){patch({status:'error',error:message(e)})}
 }
 export async function logout(keepRoute=false){
   const a=state.account
+  if(aetherEnabled&&(!a||hasServerPin(a))){
+    // Si el servidor no confirma el cierre, la sesión sigue abierta y se dice.
+    if(a&&window.FlowtNative)await window.FlowtNative.unregisterNotifications().catch(()=>{})
+    await signOutService()
+    if(!keepRoute)go('acceso',{},true)
+    return
+  }
   if(a&&isOnlineAccount(a)){
     if(window.FlowtNative)await window.FlowtNative.unregisterNotifications()
     await signOutService()
@@ -139,18 +212,21 @@ export async function logout(keepRoute=false){
   ++generation;stopWatching();remember()
   patch({status:'public',account:undefined,data:undefined,security:undefined,panels:[],toast:undefined,lockPrompt:false,afterUnlock:undefined,verification:false,error:undefined,conceal:false,history:'idle'})
   if(!keepRoute)go('acceso',{},true)
+  // Al salir de la demo puede haber una sesión de Aether abierta: se entra con ella.
+  if(aetherEnabled){localStorage.removeItem('flowt.account');startSession()}
 }
 export async function resetDemo(){ensure(state.account?.id===demo.id,'Esta opción solo está disponible en la demo.');await device.resetDemo();go('resumen');await signIn(demo)}
-export function lock(next?:()=>void,verification=false){
+export function lock(next?:()=>void,verification=false,pinOnly=false){
   if(!state.account)return
-  patch({status:'locked',afterUnlock:next,lockPrompt:true,verification,toast:undefined,conceal:false,panels:verification?state.panels:[]})
+  forgetPin()
+  patch({status:'locked',afterUnlock:next,lockPrompt:true,verification,pinOnly,autoUnlock:false,toast:undefined,conceal:false,panels:verification?state.panels:[]})
 }
 export function cancelUnlock(){
   if(state.verification)patch({status:'ready',verification:false,afterUnlock:undefined,lockPrompt:false})
   else patch({afterUnlock:undefined,lockPrompt:false})
 }
-export function protect(next:()=>void){
-  if(state.security?.digest||state.status==='locked')lock(next,state.status==='ready')
+export function protect(next:()=>void,pinOnly=false){
+  if(state.security?.digest||state.status==='locked')lock(next,state.status==='ready',pinOnly)
   else next()
 }
 export async function unlock(){

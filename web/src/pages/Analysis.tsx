@@ -12,6 +12,7 @@ import {Donut,Dots,LineChart,MonthBars} from '../ui/charts'
 import {Paginator} from '../ui/sections'
 import {CompactMovement} from '../features/ActivityRows'
 import {MoneyFlow} from '../features/MoneyFlow'
+import {Habits} from '../features/Habits'
 import {ServiceMark} from '../ui/icons'
 import './analysis.css'
 
@@ -117,7 +118,7 @@ function SmallPurchases({rows}:{rows:Movement[]}){
     </Panel>
   </div>
 }
-type AnalysisTab='balance'|'recorrido'|'pequenas'
+type AnalysisTab='balance'|'recorrido'|'pequenas'|'habitos'
 function AnalysisReady(){
   const b=useBook()
   const {query}=useApp()
@@ -128,13 +129,13 @@ function AnalysisReady(){
   const [view,setView]=useState(!valid||same(current)?'current':same(prev)?'prev':same(allTime(b))?'all':'range')
   const [custom,setCustom]=useState<Range>(valid?provided:current)
   const range=view==='current'?current:view==='prev'?prev:view==='all'?allTime(b):custom
-  const [tab,setTab]=useState<AnalysisTab>(query.get('tab')==='recorrido'?'recorrido':query.get('tab')==='pequenas'?'pequenas':'balance')
+  const [tab,setTab]=useState<AnalysisTab>(query.get('tab')==='recorrido'?'recorrido':query.get('tab')==='pequenas'?'pequenas':query.get('tab')==='habitos'?'habitos':'balance')
   const rows=between(b.movements,range)
   const invalid=!validDay(range.from)||!validDay(range.to)||range.from>range.to
   const label=invalid?'':balanceLabel(range)
   return <>
     <div className="spread wrap analysis-actions">
-      <Segmented label="Vistas de análisis" value={tab} onChange={setTab} options={[{key:'balance',name:'Balance'},{key:'recorrido',name:'Recorrido'},{key:'pequenas',name:'Compras pequeñas'}]}/>
+      <Segmented label="Vistas de análisis" value={tab} onChange={setTab} options={[{key:'balance',name:'Balance'},{key:'recorrido',name:'Recorrido'},{key:'pequenas',name:'Compras pequeñas'},{key:'habitos',name:'Hábitos'}]}/>
       <div className="inline wrap"><small>{view!=='range'&&label}</small>
         <SmallSelect label="Período de análisis" icon={CalendarRange} value={view} onChange={e=>setView(e.target.value)}>
           <option value="current">Período actual</option><option value="prev">Período anterior</option><option value="all">Todo el historial</option><option value="range">Personalizado</option>
@@ -142,7 +143,7 @@ function AnalysisReady(){
       </div>
     </div>
     {view==='range'&&<div className="grid-2 keep"><Input type="date" label="Desde" value={custom.from} max={custom.to} onChange={e=>setCustom({...custom,from:e.target.value})}/><Input type="date" label="Hasta" value={custom.to} min={custom.from} onChange={e=>setCustom({...custom,to:e.target.value})}/></div>}
-    {invalid?<Panel><Empty icon={CalendarRange} title="Revisa el intervalo" hint="Completa ambas fechas y comprueba que la final sea igual o posterior a la inicial."/></Panel>:<>
+    {tab==='habitos'?<Habits/>:invalid?<Panel><Empty icon={CalendarRange} title="Revisa el intervalo" hint="Completa ambas fechas y comprueba que la final sea igual o posterior a la inicial."/></Panel>:<>
       {tab!=='pequenas'&&<Totals rows={rows} range={range}/>}
       {tab==='recorrido'?<MoneyFlow key={label} flow={moneyFlow(b,rows)} period={label} select={showGroup}/>:tab==='pequenas'?<SmallPurchases key={label} rows={rows}/>:<BalanceView range={range} rows={rows}/>}
     </>}

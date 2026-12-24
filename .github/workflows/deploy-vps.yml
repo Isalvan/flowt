@@ -38,24 +38,32 @@ jobs:
       # Las pruebas corren sin las variables del backend (cubren ambos modos por su cuenta).
       - name: Validar
         uses: ./.github/actions/validate-frontend
-      - name: Compilar en modo API
+      # Lo que se publica es web/; src/ se sigue validando arriba porque web/ reutiliza parte.
+      # Las pruebas de web/ van sin las variables del backend, como arriba.
+      - name: Probar lo que se publica
+        working-directory: web
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+      - name: Compilar lo que se publica
+        working-directory: web
         run: npm run build
         env:
           # aether-backend. Valores públicos (acaban en el bundle). No se usan los vars
           # del repo para estos porque siguen siendo los de la versión Firebase.
-          VITE_DATA_BACKEND: api
+          VITE_DATA_SOURCE: api
           VITE_API_BASE_URL: https://api.aetherhub.es
           VITE_REVERB_APP_KEY: ${{ vars.VITE_REVERB_APP_KEY }}
           VITE_REVERB_HOST: api.aetherhub.es
           VITE_REVERB_PORT: '443'
           VITE_REVERB_SCHEME: https
-          VITE_AETHER_HUB_URL: https://hub.aetherhub.es
           VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
           VITE_RELEASE: ${{ github.sha }}
       - uses: actions/upload-artifact@v4
         with:
           name: dist
-          path: dist
+          path: web/dist
           retention-days: 3
 
   desplegar:

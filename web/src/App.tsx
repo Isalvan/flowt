@@ -15,11 +15,12 @@ import './styles/layout.css'
 import {DeferredView,lazyView} from './ui/DeferredView'
 import {applyTheme} from './ui/tide'
 
+const Consent=lazyView(()=>import('./pages/Consent'))
 const pages={
   resumen:Overview,movimientos:lazyView(()=>import('./pages/Movements')),carteras:lazyView(()=>import('./pages/Wallets')),
   suscripciones:lazyView(()=>import('./pages/Subscriptions')),calendario:lazyView(()=>import('./pages/Calendar')),bancos:lazyView(()=>import('./pages/Banks')),
   analisis:lazyView(()=>import('./pages/Analysis')),prevision:lazyView(()=>import('./pages/Forecast')),informes:lazyView(()=>import('./pages/Reports')),
-  bandeja:lazyView(()=>import('./pages/Inbox')),ajustes:lazyView(()=>import('./pages/Settings')),autorizar:lazyView(()=>import('./pages/Consent')),
+  bandeja:lazyView(()=>import('./pages/Inbox')),ajustes:lazyView(()=>import('./pages/Settings')),autorizar:PublicArea,
   documentacion:PublicArea,calculadora:PublicArea,acceso:PublicArea
 }
 const sectionOne:Page[]=['resumen','movimientos','carteras','suscripciones','bancos']
@@ -160,7 +161,7 @@ function showNotifications(){
   </div>)
 }
 function Header({hasNotices}:{hasNotices:boolean}){
-  const {theme,page,conceal}=useApp()
+  const {theme,page,conceal,hubUrl}=useApp()
   return <header className="app-header">
     <div className="page-title"><h1>{titles[page]}</h1><div id="header-context"/></div>
     <div className="mobile-brand"><a href="#/resumen" aria-label="Flowt"><Brand/></a></div>
@@ -168,6 +169,7 @@ function Header({hasNotices}:{hasNotices:boolean}){
       {conceal&&page!=='resumen'&&<IconButton icon={EyeOff} label="Mostrar importes" onClick={()=>patch({conceal:false})}/>}
       <IconButton icon={Search} label="Buscar en Flowt (Ctrl+K)" onClick={showSearch} size={20}/>
       <button type="button" className="theme-switch icon-btn" aria-label={theme==='light'?'Modo oscuro':'Modo claro'} title={theme==='light'?'Modo oscuro (D)':'Modo claro (D)'} onClick={toggleTheme}><Sun size={21}/><Moon size={20}/></button>
+      {hubUrl&&<a className="icon-btn" href={hubUrl} aria-label="Aether Hub" title="Aether Hub"><LayoutGrid size={20}/></a>}
       <IconButton label="Notificaciones" onClick={showNotifications}><Bell size={20}/>{hasNotices&&<i className="notification-dot"/>}</IconButton>
       <span className="head-profile"><Profile mini/></span>
       <div className="header-create"><Button icon={Plus} variant="primary" onClick={()=>createMovement()}>Nuevo movimiento</Button><Dropdown items={newOptions().slice(1)} label="Más acciones" className="create-drop"><ChevronDown size={16}/></Dropdown></div>
@@ -181,20 +183,19 @@ function Workspace(){
   const notices=useMemo(()=>!!(mailCount||book.revisions.some(r=>r.issue&&!r.answer)||priceAlerts(book).length||reviewCount(book)),[book,mailCount])
   const PageComponent=pages[page]
   const view=<PageComponent key={['movimientos','analisis','autorizar'].includes(page)?query.toString():page}/>
-  const standalone=page==='autorizar'
   useHistory()
-  return <div className={'workspace'+(collapsed?' collapsed':'')+(conceal?' conceal':'')+(standalone?' solo':'')}>
+  return <div className={'workspace'+(collapsed?' collapsed':'')+(conceal?' conceal':'')}>
     <a className="skip" href="#content" onClick={e=>{e.preventDefault();document.getElementById('content')?.focus()}}>Saltar al contenido</a>
-    {!standalone&&<Sidebar count={mailCount} collapsed={collapsed} setCollapsed={v=>{localStorage.setItem('flowt.nav',v?'compact':'full');setCollapsed(v)}}/>}
+    <Sidebar count={mailCount} collapsed={collapsed} setCollapsed={v=>{localStorage.setItem('flowt.nav',v?'compact':'full');setCollapsed(v)}}/>
     <div className="workspace-body">
-      {!standalone&&<Header hasNotices={notices}/>}
+      <Header hasNotices={notices}/>
       <main id="content" tabIndex={-1}>
-        {!standalone&&<div className="mobile-title"><h1>{titles[page]}</h1><div id="mobile-context"/></div>}
+        <div className="mobile-title"><h1>{titles[page]}</h1><div id="mobile-context"/></div>
         {syncError&&<Note tone="error" action={<Button onClick={()=>void refresh()} size="sm">Reintentar</Button>}>{syncError}</Note>}
         <Boundary key={page}><DeferredView source={view} fallback={<div className="page-pending"><Loading/></div>}><div className="view">{view}</div></DeferredView></Boundary>
       </main>
     </div>
-    {!standalone&&<BottomNav/>}
+    <BottomNav/>
   </div>
 }
 export function App(){
@@ -203,7 +204,7 @@ export function App(){
   useLayoutEffect(()=>{
     applyTheme(theme,[status,page,account?.id,conceal,query.toString()].join('|'),status==='ready'&&!panels.length)
     document.querySelector('meta[name=theme-color]')?.setAttribute('content',theme==='dark'?'#090f1d':'#f4f7fc')
-    document.title='Flowt · '+(status==='locked'?'Bloqueado':status==='public'&&!['calculadora','documentacion'].includes(page)?'Acceso':titles[page])
+    document.title='Flowt · '+(status==='locked'?'Bloqueado':['public','denied'].includes(status)&&!['calculadora','documentacion'].includes(page)?'Acceso':titles[page])
   },[theme,status,page,account?.id,conceal,panels.length,query])
   useEffect(()=>{
     if(status!=='ready')return
@@ -216,8 +217,9 @@ export function App(){
   return <Boundary>
     {status==='loading'?<div className="splash"><Brand/><Loading label="Preparando Flowt…"/></div>:
      status==='error'?<div className="splash"><Brand/><Empty title="No se ha podido abrir Flowt" hint={error}><Button variant="primary" icon={RefreshCw} onClick={()=>void boot()}>Reintentar</Button></Empty></div>:
+     page==='autorizar'&&account&&(status==='locked'||status==='ready')?<DeferredView fallback={<div className="page-pending"><Loading/></div>}><Consent/></DeferredView>:
      status==='locked'?<LockScreen/>:
-     status==='public'?<PublicArea/>:<Workspace key={account?.id}/>}
+     status==='public'||status==='denied'?<PublicArea/>:<Workspace key={account?.id}/>}
     {status!=='locked'&&<DialogStack/>}<Toast/>
   </Boundary>
 }

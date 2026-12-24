@@ -5,7 +5,7 @@ Finanzas personales. Instrucciones para cualquier agente; lo que pida Alvaro en 
 ## Lo vigente
 - `main` es la versión del VPS (`flowt.aetherhub.es`), en modo API contra aether-backend. **Cada push a `main` publica en producción**, y también publica el APK.
 - La versión de Firebase vive en la rama `firebase` y solo recibe arreglos. No hagas `firebase deploy` desde `main`.
-- La app que se publica es `src/`. `web/` es un front nuevo que está parado: no lo toques sin que Alvaro lo pida.
+- La app que se publica (web y APK) es `web/`, desde el 2026-12-24. `src/` es el front anterior: no se publica, pero `web/` reutiliza parte de `src/utils` y `src/types`.
 - Los saldos los calcula el servidor. El cliente nunca envía un saldo.
 - La previsión de fin de mes, las suscripciones detectadas y el Wrapped se calculan aquí, no en el backend.
 - La marca de Renta que pone Alvaro gana siempre a la que propone Gemini.
@@ -21,7 +21,7 @@ Finanzas personales. Instrucciones para cualquier agente; lo que pida Alvaro en 
 - El enlace al Hub sale del catálogo del backend, nunca escrito a mano.
 - No aumentes `eslint-suppressions.json` para que pase un cambio.
 
-Comprobar: `npm run lint`, `npm test -- --run`, `npm run build`. Si tocas `tracker-backend`, también `python -m pytest tracker-backend`. Más en [CONTRIBUTING.md](CONTRIBUTING.md).
+Comprobar en `web/`: `npm run typecheck`, `npm test`, `npm run build`. Si tocas `src/`, también en la raíz: `npm run lint`, `npm test -- --run`, `npm run build`. Si tocas `tracker-backend`, también `python -m pytest tracker-backend`. Más en [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Antes de programar
 - Haz lo que se pide y nada más. Mira cómo está resuelto ya en el repo antes de añadir una dependencia, una capa o una abstracción.

@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useState} from 'react'
 import {Copy,Link2,RefreshCw,ShieldCheck} from 'lucide-react'
-import {assistantURL,connector,hasService,hasReviews,isOnlineAccount} from '../../data/service'
+import {connector,hasService,hasReviews,isOnlineAccount} from '../../data/service'
 import type {Connection} from '../../domain/model'
 import {Revisions} from '../../features/Revisions'
 import {commit,fail,message,notify,useAccount,useBook} from '../../store'
@@ -17,6 +17,14 @@ export function ConnectionsTab(){
   const [remoteItems,setRemoteItems]=useState<Connection[]>([])
   const [status,setStatus]=useState<'loading'|'ready'|'error'>(online?'loading':'ready')
   const [loadError,setLoadError]=useState('')
+  const [assistantURL,setAssistantURL]=useState('')
+
+  useEffect(()=>{
+    if(!online)return
+    let active=true
+    connector.url().then(url=>{if(active)setAssistantURL(url)}).catch(()=>{})
+    return ()=>{active=false}
+  },[online,account.id])
 
   const loadConnections=useCallback(async()=>{
     if(!online)return

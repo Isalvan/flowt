@@ -4,6 +4,7 @@ export type Money = number
 export type Kind = 'expense' | 'income'
 export type Source = 'manual' | 'gmail' | 'ticket' | 'subscription' | 'simulation' | 'transfer' | 'adjustment'
 export type ID = string
+export type RentaType = 'intereses'|'dividendos'|'venta_inversion'|'compra_inversion'|'plan_pensiones'|'donativo'|'cuota_sindical'|'seguro_salud'|'alquiler'|'hipoteca'|'maternidad'|'obra_vivienda'|(string&{})
 export type WalletKind = 'bank' | 'cash' | 'subscriptions' | 'internal'
 export type AllocationRule = {type:'fixed'|'percent'|'none'; value:number} // euros en céntimos o porcentaje en puntos básicos (2500 = 25%)
 export type Debt = { lenderId:ID; amount:Money; installment?:Money } // sin cuota se paga con aportaciones
@@ -73,6 +74,10 @@ export interface Movement {
   gmailId?:string
   subscriptionId?:ID
   ticket?:Ticket
+  renta?:RentaType|'no' // la marca de la persona
+  rentaSuggested?:RentaType // la que propone Gemini
+  rentaReviewed?:boolean
+  categoryCode?:string
   note?:string
 }
 export interface Compensation {id:ID;incomeId:ID;expenseId:ID;amount:Money;person?:string}
@@ -109,6 +114,7 @@ export type ChangeSet = Pick<Movement,'concept'|'categoryId'|'walletId'|'subscri
 export interface Revision {
   id:ID; at:string; movementId?:ID; before?:ChangeSet; after?:ChangeSet; reason:string
   reversible?:boolean; undone?:boolean; issue?:string; answer?:string
+  failed?:boolean // la revisión falló: no hay nada que contestar
 }
 export interface ReportFilters {from:string;to:string;kind:Kind|'';walletId:string;search:string}
 export interface Settings {
@@ -139,4 +145,4 @@ export interface Book {
   ignoredPrices:ID[]
   settings:Settings
 }
-export interface Account {id:string;name:string;email:string;mode:'demo'|'google'|'password'}
+export interface Account {id:string;name:string;email:string;mode:'demo'|'google'|'password';google?:boolean}

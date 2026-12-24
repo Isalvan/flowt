@@ -1,6 +1,6 @@
 name: Flowt Android
 
-# Builds the Android app from the same web build as Hosting.
+# Builds the Android app from the same web build (web/) that is published on the VPS.
 # - Pull requests that touch the app: compile check only (no secrets needed).
 # - main and manual runs: a signed APK published as the "android" pre-release, so the
 #   phone can download <repo>/releases/tag/android and install it.
@@ -18,7 +18,7 @@ on:
     paths:
       - 'android/**'
       - 'capacitor.config.ts'
-      - 'src/native/**'
+      - 'web/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/android-apk.yml'
@@ -47,8 +47,7 @@ jobs:
       VITE_REVIEW_API_URL: ${{ vars.VITE_REVIEW_API_URL }}
       # main es la versión del VPS: la APK usa aether-backend (los vars del repo
       # siguen siendo los de la versión Firebase, que se compila en la rama firebase).
-      VITE_DATA_BACKEND: api
-      VITE_AETHER_HUB_URL: https://hub.aetherhub.es
+      VITE_DATA_SOURCE: api
       VITE_API_BASE_URL: https://api.aetherhub.es
       VITE_REVERB_APP_KEY: ${{ vars.VITE_REVERB_APP_KEY }}
       VITE_REVERB_HOST: api.aetherhub.es
@@ -79,7 +78,8 @@ jobs:
       - name: Build the web app and copy it into Android
         run: |
           npm ci
-          npm run build
+          (cd web && npm ci && npm run build)
+          rm -rf dist && cp -r web/dist dist
           npx cap sync android
       - name: Add Firebase config and signing key
         if: env.PUBLISH == 'true'

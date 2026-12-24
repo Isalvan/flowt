@@ -1,3 +1,5 @@
+import {rentaFromApi} from '../../domain/renta'
+import type {RentaType} from '../../domain/model'
 /**
  * Traduce los recursos de aether-backend (`/api/v1/flowt/*`) al `Book` que usan las pantallas.
  *
@@ -23,6 +25,25 @@ export interface ApiReviewHistoryItem {
   created_at: string
 }
 
+export interface ApiReviewQuestions {
+  items: {id: string; question: string; transaction_ids: string[]; state: string; created_at?: string}[]
+  errors: {job_id: string; transaction_id: string; last_error: string | null}[]
+}
+
+/** Preguntas sin contestar y revisiones que fallaron, junto al historial. */
+export function toQuestions(q: ApiReviewQuestions, now = new Date().toISOString()): Revision[] {
+  return [
+    ...q.items.filter(i => i.state !== 'resolved').map(i => ({
+      id: i.id, at: i.created_at ?? now, reason: 'Pregunta de la revisión automática', issue: i.question,
+      ...(i.transaction_ids[0] ? {movementId: i.transaction_ids[0]} : {}),
+    })),
+    ...q.errors.map(e => ({
+      id: e.job_id, at: now, reason: 'No se pudo revisar', issue: e.last_error ?? 'No se pudo completar una revisión.',
+      movementId: e.transaction_id, failed: true,
+    })),
+  ]
+}
+
 /** Conexión OAuth de un asistente (`/api/v1/account/mcp-connections`). */
 export interface ApiConnection {
   id: string
@@ -42,6 +63,7 @@ export interface ApiSnapshot {
   subscriptions: ApiSubscription[]
   emails: ApiBankEmail[]
   reviews: ApiReviewHistoryItem[]
+  questions?: ApiReviewQuestions
   categoryWallets: Record<string, string>
   settings: ApiSettings | null
   theme?: string | null
@@ -169,6 +191,10 @@ export function toMovements(tx: ApiTransaction, wallets: Map<string, ApiWallet>)
     ...(tx.financial_account ? {bank: tx.financial_account.name} : {}),
     ...(tx.subscription ? {subscriptionId: tx.subscription.id} : {}),
     ...(tx.notes ? {note: tx.notes} : {}),
+    ...(rentaFromApi(tx.tax?.user_mark) ? {renta: rentaFromApi(tx.tax?.user_mark)} : {}),
+    ...(rentaFromApi(tx.tax?.suggested) ? {rentaSuggested: rentaFromApi(tx.tax?.suggested) as RentaType} : {}),
+    ...(tx.tax?.suggested || tx.tax?.user_mark ? {rentaReviewed: true} : {}),
+    ...(tx.category?.code ? {categoryCode: tx.category.code} : {}),
   }
   const entries = tx.entries.filter(e => e.amount_minor !== 0)
 
@@ -179,7 +205,8 @@ export function toMovements(tx: ApiTransaction, wallets: Map<string, ApiWallet>)
     const outId = tx.id + OUT_LEG, inId = tx.id + IN_LEG
     return [
       {...base, id: outId, kind: 'expense', amount: tx.amount_minor, walletId: out?.wallet_id, method: isCash(out?.wallet_id) ? 'cash' : 'bank', source: 'transfer', internal, pairId: inId},
-      {...base, id: inId, kind: 'income', amount: tx.amount_minor, walletId: into?.wallet_id, method: isCash(into?.wallet_id) ? 'cash' : 'bank', source: 'transfer', internal, pairId: outId},
+      // FLOWT-BANCOS-3: el banco va en la salida de la retirada, no en el efectivo que entra.
+      {...base, ...(internal === 'withdrawal' ? {bank: undefined} : {}), id: inId, kind: 'income', amount: tx.amount_minor, walletId: into?.wallet_id, method: isCash(into?.wallet_id) ? 'cash' : 'bank', source: 'transfer', internal, pairId: outId},
     ]
   }
 
@@ -373,7 +400,7 @@ export function toBook(snapshot: ApiSnapshot, previous?: Book): Book {
     subscriptions: snapshot.subscriptions.map(s => toSubscription(s, snapshot.categories)),
     mail: snapshot.emails.map(e => toMail(e, txMap)),
     connections: (snapshot.connections ?? []).map(toConnection),
-    revisions: toRevisions(snapshot.reviews),
+    revisions: [...toQuestions(snapshot.questions ?? {items: [], errors: []}), ...toRevisions(snapshot.reviews)],
     dismissedPairs: [...dismissedPairs],
     dismissedDuplicates: [...dismissedDuplicates],
     dismissedServices: previous?.dismissedServices ?? [],

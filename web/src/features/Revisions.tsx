@@ -39,7 +39,7 @@ function RevisionLine({r,first}:{r:Revision;first:boolean}){
   return <div className="revision-row">
     <button className="revision-head" type="button" aria-expanded={open} onClick={()=>setOpen(!open)}>
       <span className="flex-1"><strong>{r.after?.concept??r.reason}</strong><small>{dateTime(r.at)}{r.after?' · '+r.reason:''}</small></span>
-      {r.undone?<Badge>Deshecha</Badge>:r.answer?<Badge tone="positive">Resuelta</Badge>:r.issue?<Badge tone="warn">Pregunta</Badge>:null}
+      {r.failed?<Badge tone="warn">Con error</Badge>:r.undone?<Badge>Deshecha</Badge>:r.answer?<Badge tone="positive">Resuelta</Badge>:r.issue?<Badge tone="warn">Pregunta</Badge>:null}
       <ChevronDown size={17} className="muted"/>
     </button>
     {open&&<div className="flow revision-change">
@@ -64,7 +64,7 @@ export function Revisions(){
   const [index,set]=useState(0)
   const ref=useRef<HTMLDivElement>(null)
   const revisions=[...b.revisions].sort((a,b)=>b.at.localeCompare(a.at))
-  const questions=revisions.filter(x=>x.issue&&!x.answer)
+  const questions=revisions.filter(x=>x.issue&&!x.answer&&!x.failed)
   const size=8,page=Math.max(0,Math.min(index,Math.ceil(revisions.length/size)-1))
   if(hidden)return <Panel><PrivateNotice hint="Las preguntas y respuestas pueden incluir importes."/></Panel>
   return <div className="stack">
