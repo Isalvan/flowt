@@ -31,5 +31,5 @@ Las operaciones que el servidor calcula con reglas propias pasan su llamada expl
 - Permisos de asistentes (`connections.ts`), correos del banco (Ajustes → Correos), Renta (Informes) y retiradas con banco (FLOWT-BANCOS) van como en la app actual.
 - Los hábitos (Análisis → Hábitos) reutilizan los cálculos de `../src/utils` a través de `domain/legacy.ts`.
 - Android: `src/native/` solo se carga dentro de Capacitor. Sentry solo avisa desde la versión publicada.
-- Falta para publicar: que `deploy-vps.yml` y el APK construyan `web/` en vez de la app actual.
+- Se publica desde aquí: `deploy-vps.yml` y el APK construyen `web/`. Para volver al front anterior, se revierte ese cambio en los workflows.
 - Publicado bajo una subruta (`vite build --base=/nuevo/`) no registra el service worker, para no pisar el de otra app en la raíz.
