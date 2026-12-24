@@ -11,6 +11,7 @@ Finanzas personales. Instrucciones para cualquier agente; lo que pida Alvaro en 
 - La marca de Renta que pone Alvaro gana siempre a la que propone Gemini.
 - Sin avisos por correo.
 - La configuración de cada instalación va solo en `flowt.config.json` (`npm run config:apply`).
+- Los errores se avisan a Sentry solo desde la versión publicada, sin importes, correos ni datos de salud (AETHER-ERRORES-1 y 2).
 
 ## Cómo se programa aquí
 - TypeScript estricto, sin `any` salvo que se justifique. Componentes, hooks y acceso a datos van separados.

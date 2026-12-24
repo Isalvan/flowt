@@ -3,6 +3,7 @@ import { TicketCapture, type TicketCaptureHandle } from './components/tickets/Ti
 import { signOut } from 'firebase/auth';
 import { auth } from './firebase';
 import { isNativeApp } from './native/platform';
+import { silenceErrors } from './utils/errors';
 import { signInWithGoogle, signOutOfGoogle } from './native/googleSignIn';
 import { useTheme } from './hooks/useTheme';
 import { useFinanceData } from './hooks/useFinanceData';
@@ -90,6 +91,8 @@ const AppContent: React.FC<{ forceDemo: boolean; setForceDemo: React.Dispatch<Re
   const { theme, toggleTheme } = useTheme();
   const { isLocked, lock, openUnlockModal, hasPin, pinStatusKnown, openCreateModal } = usePrivacy();
   const apiSession = useApiSession();
+
+  useEffect(() => silenceErrors(forceDemo), [forceDemo]);
 
   // Demo mode can be forced from the login screen even when Firebase is configured
   
