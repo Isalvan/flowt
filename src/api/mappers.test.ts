@@ -3,6 +3,7 @@ import type { ApiCategory, ApiSubscription, ApiTransaction, ApiWallet } from './
 import {
   apiTransactionId, categoryIdForKey, mappingContext, rentaToApi, subscriptionInput, toApiDateTime, toHucha, toMovimientos, toSuscripcion, walletInput,
 } from './mappers';
+import { RENTA_TIPOS } from '../utils/renta';
 import { toMinor } from './money';
 
 const wallet = (overrides: Partial<ApiWallet> = {}): ApiWallet => ({
@@ -42,14 +43,14 @@ describe('transactions → movements', () => {
   it('maps an expense with category, bank, Renta and wallet', () => {
     const [m] = toMovimientos(tx({
       category: { id: 'c-food', label: 'Alimentación' }, financial_account: { id: 'b1', name: 'Unicaja' },
-      tax: { kind: 'donativo', label: 'Donativo', source: 'user', user_mark: 'donativo', suggested: null },
+      tax: { kind: 'donation', label: 'Donativo', source: 'user', user_mark: 'donation', suggested: null },
     }), ctx);
     expect(m).toMatchObject({ id: 't1', tipo: 'gasto', importe: 45.99, concepto: 'Mercadona', hucha_id: 'w-main', categoria: 'alimentacion', banco: 'Unicaja', renta: 'donativo', es_metalico: false });
     expect(m.fecha_operacion).toEqual(new Date('2026-11-20T10:30:00.000Z'));
   });
 
   it('keeps custom categories by id and maps the "none" Renta mark to «no»', () => {
-    const [m] = toMovimientos(tx({ category: { id: 'c-mine', label: 'Perro' }, tax: { kind: null, label: null, source: null, user_mark: 'none', suggested: 'donativo' } }), ctx);
+    const [m] = toMovimientos(tx({ category: { id: 'c-mine', label: 'Perro' }, tax: { kind: null, label: null, source: null, user_mark: 'none', suggested: 'donation' } }), ctx);
     expect(m).toMatchObject({ categoria: 'c-mine', renta: 'no', renta_sugerida: 'donativo', renta_revisada: true });
   });
 
@@ -183,7 +184,17 @@ describe('small conversions', () => {
   it('maps the Renta mark', () => {
     expect(rentaToApi('no')).toBe('none');
     expect(rentaToApi(null)).toBeNull();
-    expect(rentaToApi('dividendos')).toBe('dividendos');
+    expect(rentaToApi('dividendos')).toBe('dividends');
+  });
+
+  // El backend (Flowt\Transactions\TaxKind) usa identificadores en inglés; las pantallas, los de renta.json.
+  it('cada tipo de Renta va al backend con su nombre en inglés y vuelve igual', () => {
+    const api = ['interest', 'dividends', 'investment_sale', 'investment_purchase', 'pension', 'donation', 'union_fee', 'professional_fee', 'rent', 'other'];
+    expect(RENTA_TIPOS.map(t => rentaToApi(t.id)).sort()).toEqual([...api].sort());
+    for (const t of RENTA_TIPOS) {
+      const [m] = toMovimientos(tx({ tax: { kind: null, label: null, source: null, user_mark: rentaToApi(t.id), suggested: rentaToApi(t.id) } }), ctx);
+      expect(m).toMatchObject({ renta: t.id, renta_sugerida: t.id });
+    }
   });
 
   it('sends dates with their zone', () => {
