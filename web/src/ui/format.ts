@@ -36,6 +36,12 @@ export const timeLabel=(hours:number)=>{
 export const daysLabel=(n:number)=>n===0?'Hoy':n===1?'Mañana':n<0?'Hace '+(-n)+' días':'En '+n+' días'
 export const readable=(n:number,one:string,many=one+'s')=>n+' '+(n===1?one:many)
 export function download(data:Blob,filename:string) {
+  // La vista web de Android ignora las descargas: el fichero sale por el menú de compartir.
+  if(window.FlowtNative){
+    void navigator.share({files:[new File([data],filename,{type:data.type})],title:filename})
+      .catch(e=>{if((e as Error).name!=='AbortError')void import('../store').then(s=>s.fail(e))})
+    return
+  }
   const url=URL.createObjectURL(data)
   const anchor=document.createElement('a')
   anchor.href=url;anchor.download=filename

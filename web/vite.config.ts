@@ -10,7 +10,7 @@ export default defineConfig(({mode})=>{
   // Solo en la versión construida: el servidor de desarrollo necesita sus scripts en línea.
   const connect=["'self'",'data:','blob:',...backendConnectSources({...loadEnv(mode,process.cwd(),['VITE_','AETHER_CSP_']),...process.env})].join(' ')
   const csp:Plugin={name:'flowt-csp',apply:'build',transformIndexHtml:{order:'post',handler(html){
-    const inline=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ')
+    const inline=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${createHash('sha256').update(m[1].replace(/\r\n/g,'\n')).digest('base64')}'`).join(' ')
     return [{tag:'meta',injectTo:'head-prepend',attrs:{'http-equiv':'Content-Security-Policy',content:`default-src 'self'; script-src 'self' ${inline}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src ${connect}; object-src 'none'; base-uri 'self'; form-action 'self'`}}]
   }}}
   return {

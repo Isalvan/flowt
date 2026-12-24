@@ -9,6 +9,8 @@ import {installWebShare} from './webShare'
 // El código nativo lo pone el APK; registrarlo así evita traer el SDK web de Firebase.
 const GoogleAuth=registerPlugin<{signInWithGoogle():Promise<{credential?:{idToken?:string}}>;signOut():Promise<void>}>('FirebaseAuthentication')
 
+const Bars=registerPlugin<{setColor(options:{color:string}):Promise<void>}>('Bars')
+
 async function google(purpose:'login'|'recover'){
   if(purpose==='recover')await GoogleAuth.signOut().catch(()=>undefined)
   const token=(await GoogleAuth.signInWithGoogle()).credential?.idToken
@@ -26,7 +28,12 @@ function startShell(){
     else void App.minimizeApp()
   })
   const meta=document.querySelector('meta[name=theme-color]')
-  const sync=()=>void SystemBars.setStyle({style:meta?.getAttribute('content')==='#090f1d'?SystemBarsStyle.Dark:SystemBarsStyle.Light}).catch(()=>undefined)
+  const sync=()=>{
+    const color=meta?.getAttribute('content')??'#f4f7fc'
+    void SystemBars.setStyle({style:color==='#090f1d'?SystemBarsStyle.Dark:SystemBarsStyle.Light}).catch(()=>undefined)
+    // BarsPlugin.java: sin esto el fondo de las barras sigue el tema del móvil, no el de la app.
+    void Bars.setColor({color}).catch(()=>undefined)
+  }
   sync()
   if(meta)new MutationObserver(sync).observe(meta,{attributes:true,attributeFilter:['content']})
 }
