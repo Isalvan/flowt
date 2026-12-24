@@ -6,7 +6,7 @@
 import type { Hucha, Movimiento, MovementTicket, PendingEmail, CorreoHistorico, RentaTipo, Suscripcion } from '../types';
 import type { ApiBankEmail, ApiCategory, ApiReceipt, ApiSubscription, ApiSubscriptionFrequency, ApiTransaction, ApiWallet, ApiWalletInput, ApiWalletType } from './types';
 import { fromMinor, fromMinorOrNull, toMinor } from './money';
-import { isRentaTipo } from '../utils/renta';
+import { RENTA_IDS } from '../utils/renta';
 
 /** A transfer is one transaction in the API and two legs on screen: these suffixes tell them apart. */
 const OUT_LEG = ':out';
@@ -35,12 +35,19 @@ export const categoryIdForKey = (key: string | undefined | null, categories: Api
   return categories.find(c => c.code === key || c.id === key)?.id;
 };
 
-const rentaFromApi = (mark: string | null): Movimiento['renta'] => {
-  if (mark === 'none') return 'no';
-  return mark && isRentaTipo(mark) ? mark : undefined;
+/** La pantalla y `renta.json` usan identificadores en español; el backend (TaxKind), en inglés. */
+const TAX_KINDS: Record<RentaTipo, string> = {
+  intereses: 'interest', dividendos: 'dividends', venta_inversion: 'investment_sale', compra_inversion: 'investment_purchase',
+  pension: 'pension', donativo: 'donation', sindicato: 'union_fee', colegio: 'professional_fee', alquiler: 'rent', otro: 'other',
 };
 
-export const rentaToApi = (renta: RentaTipo | 'no' | null): string | null => (renta === 'no' ? 'none' : renta);
+const rentaTipoFromApi = (kind: string | null | undefined): RentaTipo | undefined =>
+  RENTA_IDS.find(id => TAX_KINDS[id] === kind);
+
+const rentaFromApi = (mark: string | null): Movimiento['renta'] => (mark === 'none' ? 'no' : rentaTipoFromApi(mark));
+
+export const rentaToApi = (renta: RentaTipo | 'no' | null): string | null =>
+  renta === null ? null : renta === 'no' ? 'none' : TAX_KINDS[renta];
 
 /** One API transaction becomes one movement, or two legs for a transfer. */
 /** Receipt in the API (cents, English names) → `Movimiento.ticket` as Firestore stored it. */
@@ -59,7 +66,7 @@ export function toMovimientos(tx: ApiTransaction, ctx: MappingContext): Movimien
   const walletOf = (id: string | undefined) => (id ? ctx.wallets.get(id) : undefined);
   const date = new Date(tx.occurred_at);
   const renta = rentaFromApi(tx.tax?.user_mark ?? null);
-  const suggested = tx.tax?.suggested && isRentaTipo(tx.tax.suggested) ? tx.tax.suggested : undefined;
+  const suggested = rentaTipoFromApi(tx.tax?.suggested);
   const base: Omit<Movimiento, 'id' | 'tipo' | 'importe'> = {
     concepto: tx.concept,
     ...(tx.original_concept ? { original_concept: tx.original_concept } : {}),
