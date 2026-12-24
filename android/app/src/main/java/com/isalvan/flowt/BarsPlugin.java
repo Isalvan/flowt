@@ -1,5 +1,6 @@
 package com.isalvan.flowt;
 
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.view.View;
 import android.view.Window;
@@ -12,8 +13,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "Bars")
 public class BarsPlugin extends Plugin {
 
+    private Integer last;
+
     @PluginMethod
-    @SuppressWarnings("deprecation")
     public void setColor(PluginCall call) {
         final int color;
         try {
@@ -22,14 +24,27 @@ public class BarsPlugin extends Plugin {
             call.reject("Color no válido");
             return;
         }
+        last = color;
         getActivity().runOnUiThread(() -> {
-            Window window = getActivity().getWindow();
-            window.getDecorView().setBackgroundColor(color);
-            ((View) getBridge().getWebView().getParent()).setBackgroundColor(color);
-            // Antes de Android 15 las barras tienen color propio.
-            window.setStatusBarColor(color);
-            window.setNavigationBarColor(color);
+            paint();
             call.resolve();
         });
+    }
+
+    /** El móvil puede cambiar de tema con la app abierta: se repinta después de que Android ponga el suyo. */
+    @Override
+    protected void handleOnConfigurationChanged(Configuration newConfig) {
+        super.handleOnConfigurationChanged(newConfig);
+        if (last != null) getBridge().getWebView().post(this::paint);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void paint() {
+        Window window = getActivity().getWindow();
+        window.getDecorView().setBackgroundColor(last);
+        ((View) getBridge().getWebView().getParent()).setBackgroundColor(last);
+        // Antes de Android 15 las barras tienen color propio.
+        window.setStatusBarColor(last);
+        window.setNavigationBarColor(last);
     }
 }
