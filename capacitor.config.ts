@@ -9,10 +9,10 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   server: {
     // Serve the bundled files from the website's own host instead of https://localhost, so
-    // the app sends the same Origin and Referer as the website. The Firebase web API key only
-    // accepts the site as referrer, and the Worker's CORS already allows it (APP_URL).
+    // the app sends the same Origin as the website: aether-backend only allows that one, and
+    // its session cookies only travel within aetherhub.es.
     // Requests to this host never reach the network: Capacitor answers them from the APK.
-    hostname: 'flowt-63536.web.app',
+    hostname: 'flowt.aetherhub.es',
     androidScheme: 'https',
   },
   // Painted behind the web layer while it loads and around it under the system bars.

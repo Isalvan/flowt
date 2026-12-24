@@ -19,6 +19,7 @@ export function validateConfig(config) {
   if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(config.firebaseProjectId ?? '')) errors.push('firebaseProjectId no es un ID de proyecto de Firebase válido.');
   if (!/^[a-z0-9-]+$/.test(config.firestoreLocation ?? '')) errors.push('firestoreLocation debe ser una ubicación de Firestore, por ejemplo eur3 o nam5.');
   if (!/^https:\/\/[\w.-]+$/.test(config.appUrl ?? '')) errors.push('appUrl debe ser https://dominio, sin barra final.');
+  if (config.androidHostname && !/^[\w.-]+$/.test(config.androidHostname)) errors.push('androidHostname debe ser un dominio, sin https://.');
   if (config.workerUrl !== '' && !/^https:\/\/[\w.-]+$/.test(config.workerUrl ?? '')) errors.push('workerUrl debe estar vacío o ser https://dominio, sin barra final.');
   if (!/^[a-zA-Z]\w*(\.[a-zA-Z]\w*)+$/.test(config.androidAppId ?? '')) errors.push('androidAppId debe ser un paquete Java, por ejemplo com.tunombre.flowt.');
   if (!Array.isArray(config.allowedUids) || config.allowedUids.some((uid) => !/^[A-Za-z0-9]{1,128}$/.test(uid))) {
@@ -70,7 +71,7 @@ export const targets = [
   ['tracker-backend/prompts/allowed_uids.json', (_text, c) => uidList(c.allowedUids)],
   ['capacitor.config.ts', (text, c) => {
     const withId = replaceOnce(text, /appId: '[^']*'/, `appId: '${c.androidAppId}'`, 'appId en capacitor.config.ts');
-    return replaceOnce(withId, /hostname: '[^']*'/, `hostname: '${new URL(c.appUrl).host}'`, 'hostname en capacitor.config.ts');
+    return replaceOnce(withId, /hostname: '[^']*'/, `hostname: '${c.androidHostname || new URL(c.appUrl).host}'`, 'hostname en capacitor.config.ts');
   }],
   ['android/app/build.gradle', (text, c) =>
     replaceOnce(text, /applicationId "[^"]*"/, `applicationId "${c.androidAppId}"`, 'applicationId en build.gradle')],
