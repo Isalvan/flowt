@@ -50,3 +50,25 @@ describe('manual bank selection', () => {
     expect(onSave.mock.calls[0][0].es_metalico).toBe(true);
   });
 });
+
+describe('cash withdrawal bank', () => {
+  const withdraw = () => {
+    fireEvent.click(screen.getByRole('button', { name: /^Ingreso/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Efectivo/ }));
+    fireEvent.click(screen.getByLabelText(/retirada/i));
+    fireEvent.change(screen.getByLabelText('Cartera de origen'), { target: { value: 'wallet' } });
+  };
+  it('FLOWT-BANCOS-3: con un solo banco, la retirada sale de él', async () => {
+    setup(banks.slice(0, 1));
+    withdraw();
+    submit();
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ es_retirada_efectivo: true, banco: 'BBVA' })));
+  });
+  it('FLOWT-BANCOS-3: con varios bancos se elige de cuál sale', async () => {
+    setup(banks);
+    withdraw();
+    fireEvent.change(screen.getByLabelText('Banco del cajero'), { target: { value: 'N26' } });
+    submit();
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ es_retirada_efectivo: true, banco: 'N26' })));
+  });
+});

@@ -67,6 +67,19 @@ describe('useApiFinanceData', () => {
     await waitFor(() => expect(result.current.userStats).toEqual({ total_ingresos: 2500, total_gastos: 1234.56 }));
   });
 
+  it('FLOWT-BANCOS-3: la retirada apuntada a mano sale del banco elegido', async () => {
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
+      const path = String(input).split('?')[0];
+      if (path === '/api/v1/flowt/banks') return json({ data: [{ id: 'b-uni', name: 'Unicaja', catalog_key: null, currency: 'EUR', is_active: true, anchor_balance_minor: null, anchored_at: null, last_offset_minor: null, estimated_balance_minor: null, movements_since_anchor: 0 }], meta: {} });
+      if (path === '/api/v1/flowt/wallets') return json({ data: [...wallets, { ...wallets[0], id: 'w-cash', name: 'Efectivo', wallet_type: 'cash' }] });
+      return inner(input, init);
+    }));
+    const { result } = await open();
+    await act(() => result.current.handleCreateManualMovimiento({ tipo: 'ingreso', concepto: 'Cajero', importe: 50, fecha_operacion: '2026-11-20T09:00', es_metalico: true, es_retirada_efectivo: true, hucha_origen_id: 'w-main', banco: 'Unicaja' }));
+    expect(calls.find(c => c.method === 'POST' && c.url === '/api/v1/flowt/transactions')?.body).toMatchObject({ kind: 'transfer', from_wallet_id: 'w-main', to_wallet_id: 'w-cash', financial_account_id: 'b-uni' });
+  });
+
   it('creates a movement in cents with the category id and lets the server split income', async () => {
     const { result } = await open();
     await act(() => result.current.handleCreateManualMovimiento({ tipo: 'gasto', concepto: 'Pan', importe: 1.2, fecha_operacion: '2026-11-20T09:00', categoria: 'alimentacion', hucha_id: 'w-main' }));
