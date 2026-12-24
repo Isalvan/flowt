@@ -10,4 +10,16 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ShareTargetPlugin.class);
         super.onCreate(savedInstanceState);
     }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        AutoUpdate.onStart(this);
+    }
+
+    @Override
+    public void onStop() {
+        AutoUpdate.onStop();
+        super.onStop();
+    }
 }
