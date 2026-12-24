@@ -24,6 +24,8 @@ async function takeSharedImage(): Promise<File | null> {
  * including the one that launched the app. Returns a function that stops listening.
  */
 export function onSharedImage(onImage: (file: File) => void): () => void {
+  // Only the Flowt app receives shared photos: inside the Aether app this plugin does not exist.
+  if (!Capacitor.isPluginAvailable('ShareTarget')) return () => undefined;
   let active = true;
   const deliver = () => {
     void takeSharedImage()
