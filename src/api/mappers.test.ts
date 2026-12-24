@@ -72,6 +72,14 @@ describe('transactions → movements', () => {
     expect(legs.map(l => apiTransactionId(l.id))).toEqual(['tr', 'tr']);
   });
 
+  it('FLOWT-BANCOS-3: el banco va en la salida de la retirada, no en el efectivo que entra', () => {
+    const [out, into] = toMovimientos(tx({ id: 'tr', kind: 'transfer', financial_account: { id: 'b', name: 'Unicaja' }, amount_minor: 5000, entries: [
+      { wallet_id: 'w-main', wallet_name: null, amount_minor: -5000 }, { wallet_id: 'w-cash', wallet_name: null, amount_minor: 5000 },
+    ] }), ctx);
+    expect(out.banco).toBe('Unicaja');
+    expect(into).not.toHaveProperty('banco');
+  });
+
   it('marks a reconciliation adjustment as internal and signs it by its entry', () => {
     const [m] = toMovimientos(tx({ kind: 'adjustment', amount_minor: 300, entries: [{ wallet_id: 'w-main', wallet_name: null, amount_minor: 300 }] }), ctx);
     expect(m).toMatchObject({ tipo: 'ingreso', es_interno: true, importe: 3 });

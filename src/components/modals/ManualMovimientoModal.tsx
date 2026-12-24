@@ -104,7 +104,7 @@ export const ManualMovimientoModal: React.FC<ManualMovimientoModalProps> = ({
         es_metalico: isMetalico,
         es_retirada_efectivo: esRetiradaEfectivo,
         hucha_origen_id: esRetiradaEfectivo ? huchaOrigenId : undefined,
-        ...(!isMetalico && !esRetiradaEfectivo && selectedBank ? { banco: selectedBank.nombre } : {}),
+        ...((!isMetalico || esRetiradaEfectivo) && selectedBank ? { banco: selectedBank.nombre } : {}),
       });
       onClose();
     } catch (err) {
@@ -282,6 +282,12 @@ export const ManualMovimientoModal: React.FC<ManualMovimientoModalProps> = ({
                     <option key={h.id} value={h.id}>{h.nombre}</option>
                   ))}
                 </select>
+                {banks.length > 1 && <>
+                  <label className="field-label mt-3" htmlFor="manual-banco-retirada">Banco del cajero</label>
+                  <select id="manual-banco-retirada" className="field" value={selectedBank.nombre} onChange={e => setBanco(e.target.value)}>
+                    {banks.map(bank => <option key={bank.id} value={bank.nombre}>{bank.nombre}</option>)}
+                  </select>
+                </>}
               </div>
             )}
           </div>

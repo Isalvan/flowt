@@ -83,9 +83,12 @@ export function toMovimientos(tx: ApiTransaction, ctx: MappingContext): Movimien
     const into = tx.entries.find(e => e.amount_minor > 0);
     const amount = fromMinor(tx.amount_minor);
     const shared = { ...base, es_interno: true, transfer_id: tx.id };
+    // The bank belongs to the leg that leaves it: cash coming in is not a second bank movement.
+    const received = { ...shared };
+    delete received.banco;
     return [
       { ...shared, id: tx.id + OUT_LEG, tipo: 'gasto', importe: amount, hucha_id: out?.wallet_id, es_metalico: walletOf(out?.wallet_id)?.wallet_type === 'cash' },
-      { ...shared, id: tx.id + IN_LEG, tipo: 'ingreso', importe: amount, hucha_id: into?.wallet_id, es_metalico: walletOf(into?.wallet_id)?.wallet_type === 'cash' },
+      { ...received, id: tx.id + IN_LEG, tipo: 'ingreso', importe: amount, hucha_id: into?.wallet_id, es_metalico: walletOf(into?.wallet_id)?.wallet_type === 'cash' },
     ];
   }
 
