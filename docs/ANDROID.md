@@ -67,7 +67,7 @@ Después, *Actions → Flowt Android → Run workflow* genera el primer APK sin 
 
 - **Reglas de Firestore**: las reglas añaden `push_tokens`. Publícalas con `npx firebase deploy --only firestore:rules`.
 - **Avisos**: el tracker envía con la cuenta de servicio que ya usa. Si el envío falla con un error de permisos, activa la *Firebase Cloud Messaging API* en Google Cloud para tu proyecto.
-- **Origen de la app**: dentro de la app la web se sirve con el dominio de `appUrl` (`server.hostname` en `capacitor.config.ts`), aunque los archivos salen del APK. Así la clave web de Firebase, si está restringida a ese referente, y el CORS del Worker (`APP_URL`) la aceptan sin configurar nada más. Si cambia el dominio de la web, cámbialo en `flowt.config.json` y ejecuta `npm run config:apply`.
+- **Origen de la app**: dentro de la app la web se sirve con el dominio de `androidHostname` (`server.hostname` en `capacitor.config.ts`), o el de `appUrl` si no está, aunque los archivos salen del APK. En `main` es `flowt.aetherhub.es`: aether-backend solo acepta peticiones desde ese origen y sus cookies no salen de `aetherhub.es`. Si cambia, cámbialo en `flowt.config.json` y ejecuta `npm run config:apply`.
 
 ## Desarrollo local
 
