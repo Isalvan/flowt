@@ -8,6 +8,7 @@
  * The origins come from the build variables, so nothing is hard-coded:
  * - `VITE_API_BASE_URL` → its origin (https://api.example.com).
  * - `VITE_REVERB_HOST` (+ `VITE_REVERB_SCHEME`, `VITE_REVERB_PORT`) → ws(s)://host[:port].
+ * - `VITE_SENTRY_DSN` → where the published app reports its errors.
  * - `AETHER_CSP_CONNECT_SRC` → extra origins, separated by spaces, for anything else.
  * With none of them set (same origin through a proxy, or Firestore mode) the CSP is unchanged.
  */
@@ -34,6 +35,8 @@ export function backendConnectSources(env = {}) {
     const defaultPort = secure ? '443' : '80';
     sources.push(`${secure ? 'wss' : 'ws'}://${host}${port && port !== defaultPort ? `:${port}` : ''}`);
   }
+  const sentry = env.VITE_SENTRY_DSN?.trim();
+  if (sentry) sources.push(`https://${new URL(sentry).host}`);
   for (const extra of (env.AETHER_CSP_CONNECT_SRC ?? '').split(/\s+/).filter(Boolean)) {
     if (!/^(https|wss):\/\/[\w.-]+(:\d+)?$/.test(extra)) throw new Error(`AETHER_CSP_CONNECT_SRC: origen no válido (${extra}).`);
     sources.push(extra);

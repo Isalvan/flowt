@@ -14,6 +14,10 @@ describe('backend CSP', () => {
       .toBe("default-src 'self'; connect-src 'self' https://x.test https://api.aether.test wss://ws.aether.test; img-src 'self'");
   });
 
+  it('allows Sentry only when the build reports errors', () => {
+    expect(backendConnectSources({ VITE_SENTRY_DSN: 'https://abc@o1.ingest.de.sentry.io/2' })).toEqual(['https://o1.ingest.de.sentry.io']);
+  });
+
   it('keeps a non default Reverb port and rejects malformed values', () => {
     expect(backendConnectSources({ VITE_REVERB_HOST: 'api.test', VITE_REVERB_SCHEME: 'http', VITE_REVERB_PORT: '6001' })).toEqual(['ws://api.test:6001']);
     expect(() => backendConnectSources({ VITE_API_BASE_URL: 'api.test' })).toThrow();

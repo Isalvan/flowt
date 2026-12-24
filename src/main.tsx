@@ -7,6 +7,9 @@ import { LazyDocsView } from './components/docs/LazyDocsView'
 import { LANDING_URL, shouldOpenLanding } from './utils/landing'
 
 import { isNativeApp } from './native/platform'
+import { startErrors } from './utils/errors'
+
+startErrors(import.meta.env.VITE_SENTRY_DSN, import.meta.env.VITE_RELEASE)
 
 // The app ships its files inside the APK and updates through new builds: only the web uses
 // the service worker, which would otherwise keep serving an older cached build.
