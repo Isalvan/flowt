@@ -99,10 +99,9 @@ type Step = {label: string; run: () => Promise<void>}
  * Traduce los cambios de `before` a `after` en llamadas a la API, en un orden que respeta las
  * dependencias (bancos y carteras antes que los movimientos que los usan).
  */
-export function planWrites(before: Book, after: Book, ctx: WriteContext): Step[] {
+export function planWrites(before: Book, after: Book, ctx: WriteContext, created = new Map<string, string>()): Step[] {
   const steps: Step[] = []
   /** Ids locales recién creados → ids del servidor (se rellenan al ejecutar). */
-  const created = new Map<string, string>()
   const ids = (id?: string) => (id ? created.get(id) ?? id : undefined)
   const add = (label: string, run: () => Promise<void>) => steps.push({label, run})
 
@@ -396,10 +395,21 @@ async function cashWallet(): Promise<string | undefined> {
   return data.find(w => w.wallet_type === 'cash' && w.is_active)?.id
 }
 
-/** Aspecto local (color e icono) de carteras y categorías después del cambio. */
-export function looksOf(b: Book, previous: Looks): Looks {
-  const pick = (list: (Wallet | Category)[]) => Object.fromEntries(list.map(x => [x.id, {color: x.color, icon: x.icon}]))
-  return {wallets: {...previous.wallets, ...pick(b.wallets)}, categories: {...previous.categories, ...pick(b.categories)}}
+/**
+ * Aspecto local (color e icono): solo se guarda el que la persona cambia; el resto sigue saliendo de la
+ * posición y el nombre. `created` traduce el id provisional de lo recién creado al del servidor.
+ */
+export function looksOf(before: Book, after: Book, previous: Looks, created: Map<string, string> = new Map()): Looks {
+  const pick = (old: (Wallet | Category)[], list: (Wallet | Category)[], saved: Looks['wallets']) => {
+    const known = new Map(old.map(x => [x.id, x]))
+    const result = {...saved}
+    for (const x of list) {
+      const was = known.get(x.id)
+      if (!was || was.color !== x.color || was.icon !== x.icon) result[created.get(x.id) ?? x.id] = {color: x.color, icon: x.icon}
+    }
+    return result
+  }
+  return {wallets: pick(before.wallets, after.wallets, previous.wallets), categories: pick(before.categories, after.categories, previous.categories)}
 }
 
 // --- Operaciones con llamada propia ---

@@ -35,7 +35,7 @@ export function CategorySelect({kind,label='Categoría',value,onChange,hint,requ
 }
 export function StylePicker({icon,color,onIcon,onColor}:{icon:string;color:string;onIcon:(v:string)=>void;onColor:(v:string)=>void}){
   return <div className="flow"><div className="field"><span className="field-label">Icono</span><div className="style-icons">
-    {walletIcons.map((s,i)=><button type="button" aria-pressed={s===icon} key={s} onClick={()=>onIcon(s)} aria-label={'Icono '+['cartera','casa','avión','escudo','suscripciones','billete','compras','coche','palmera','estudios','corazón','bebé','bicicleta','trabajo','ahorro','comida','música','juegos','regalo','café','cesta','tren','salud','maleta','cámara','mascota','pantalla','deporte','banco','recibo'][i]}><Mark icon={s} color={color} size={34}/></button>)}
+    {walletIcons.map((s,i)=><button type="button" aria-pressed={s===icon} key={s} onClick={()=>onIcon(s)} aria-label={'Icono '+['cartera','casa','avión','escudo','suscripciones','billete','compras','coche','palmera','estudios','corazón','bebé','bicicleta','trabajo','ahorro','comida','música','juegos','regalo','café','cesta','tren','salud','maleta','cámara','mascota','pantalla','deporte','banco','recibo','tarjeta','persona','candado','carteras'][i]}><Mark icon={s} color={color} size={34}/></button>)}
   </div></div>
   <div className="field"><span className="field-label">Color</span><div className="style-colors">{colors.map((c,i)=><button key={c} type="button" aria-pressed={c===color} aria-label={['Cobalto','Azul','Coral','Violeta','Ámbar','Rosa','Celeste','Lavanda','Rojo','Gris'][i]} style={{background:c}} onClick={()=>onColor(c)}>{color===c&&<Check size={17}/>}</button>)}</div></div></div>
 }

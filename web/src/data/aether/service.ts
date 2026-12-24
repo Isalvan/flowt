@@ -9,6 +9,7 @@ import {api, ApiError, apiUpload, getAllPages} from './client'
 import {connectRealtime, onResourceChanged} from './realtime'
 import {getApiSession, loginWithPassword, logoutApi, startGoogleLogin} from './session'
 import {toBook, toConnection, type ApiConnection, type ApiReviewHistoryItem, type ApiReviewQuestions, type ApiSnapshot} from './book'
+import {previousDismissals, previousPeople} from './previous'
 import {looksOf, planWrites, runSteps, UnsupportedWrite, type Looks, type Remote, type WriteContext} from './writes'
 import type {ApiBank, ApiBankEmail, ApiCategory, ApiSettings, ApiSubscription, ApiTransaction, ApiUser, ApiWallet} from './types'
 
@@ -54,7 +55,7 @@ export async function googleSignIn(): Promise<Account> {
 export const signOut = () => wrap(logoutApi())
 
 /** Ajustes que solo existen en este dispositivo (la API no los guarda). */
-type DeviceOnly = Pick<Settings, 'reference' | 'horizon' | 'readReports' | 'savedFilters' | 'recentNames' | 'notifications'> & Pick<Book, 'dismissedServices' | 'ignoredPrices'> & {looks?: Looks}
+type DeviceOnly = Pick<Settings, 'reference' | 'horizon' | 'readReports' | 'savedFilters' | 'recentNames' | 'notifications'> & Pick<Book, 'dismissedServices' | 'ignoredPrices'> & {custom?: Looks}
 const deviceKey = (id: string) => 'flowt.aether.device.' + id
 function readDevice(id: string): Partial<DeviceOnly> {
   try { return JSON.parse(localStorage.getItem(deviceKey(id)) ?? '{}') as Partial<DeviceOnly> }
@@ -62,9 +63,13 @@ function readDevice(id: string): Partial<DeviceOnly> {
 }
 function writeDevice(id: string, b: Book) {
   const {reference, horizon, readReports, savedFilters, recentNames, notifications} = b.settings
-  const looks = looksOf(b, readDevice(id).looks ?? {wallets: {}, categories: {}})
-  const value: DeviceOnly = {reference, horizon, readReports, savedFilters, recentNames, notifications, dismissedServices: b.dismissedServices, ignoredPrices: b.ignoredPrices, looks}
+  const value: DeviceOnly = {reference, horizon, readReports, savedFilters, recentNames, notifications, dismissedServices: b.dismissedServices, ignoredPrices: b.ignoredPrices, custom: readDevice(id).custom}
   localStorage.setItem(deviceKey(id), JSON.stringify(value))
+}
+function writeLooks(id: string, before: Book, after: Book, created: Map<string, string>) {
+  const device = readDevice(id)
+  const custom = looksOf(before, after, device.custom ?? {wallets: {}, categories: {}}, created)
+  localStorage.setItem(deviceKey(id), JSON.stringify({...device, custom}))
 }
 
 /** Movimientos recientes al abrir; el historial completo se pide aparte. */
@@ -167,10 +172,12 @@ export async function loadBook(a: Account, all = false): Promise<Loaded> {
   const previous = current?.id === a.id ? current.book : undefined
   const book = toBook(data, previous)
   Object.assign(book.settings, Object.fromEntries(Object.entries(local).filter(([k]) => k in book.settings)))
-  if (local.dismissedServices) book.dismissedServices = local.dismissedServices
-  if (local.ignoredPrices) book.ignoredPrices = local.ignoredPrices
-  for (const w of book.wallets) Object.assign(w, local.looks?.wallets[w.id] ?? {})
-  for (const c of book.categories) Object.assign(c, local.looks?.categories[c.id] ?? {})
+  const old = previousDismissals(a.id)
+  book.dismissedServices = local.dismissedServices ?? old.services
+  book.ignoredPrices = local.ignoredPrices ?? old.prices
+  if (!local.recentNames?.length) book.settings.recentNames = previousPeople(a.id)
+  for (const w of book.wallets) Object.assign(w, local.custom?.wallets[w.id] ?? {})
+  for (const c of book.categories) Object.assign(c, local.custom?.categories[c.id] ?? {})
   current = {id: a.id, version: ++version, book}
   return current
 }
@@ -195,8 +202,9 @@ export async function updateBook(a: Account, expected: number, op: (b: Book) => 
   if (draft.settings.hours !== before.settings.hours) server.weekly_hours = draft.settings.hours ?? null
 
   let steps: Awaited<ReturnType<typeof planWrites>> = []
+  const created = new Map<string, string>()
   if (!remote) {
-    try { steps = planWrites(before, draft, context) }
+    try { steps = planWrites(before, draft, context, created) }
     catch (e) { if (e instanceof UnsupportedWrite) throw new AetherError(UNSUPPORTED, 501); throw e }
   }
   writeDevice(a.id, draft)
@@ -213,6 +221,7 @@ export async function updateBook(a: Account, expected: number, op: (b: Book) => 
     saved = true
   } finally {
     // Aunque falle a medias, lo que sí se guardó tiene que verse.
+    writeLooks(a.id, before, draft, created)
     if (remote || steps.length) {
       lastWrite = Date.now()
       try { current = await loadBook(a, complete) }
