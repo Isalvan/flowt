@@ -50,6 +50,8 @@ jobs:
           VITE_REVERB_PORT: '443'
           VITE_REVERB_SCHEME: https
           VITE_AETHER_HUB_URL: https://hub.aetherhub.es
+          VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+          VITE_RELEASE: ${{ github.sha }}
       - uses: actions/upload-artifact@v4
         with:
           name: dist

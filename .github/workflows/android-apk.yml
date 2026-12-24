@@ -54,6 +54,9 @@ jobs:
       VITE_REVERB_HOST: api.aetherhub.es
       VITE_REVERB_PORT: '443'
       VITE_REVERB_SCHEME: https
+      # Solo la APK que se publica avisa de sus errores.
+      VITE_SENTRY_DSN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.VITE_SENTRY_DSN || '' }}
+      VITE_RELEASE: ${{ github.sha }}
       # Publish only from main (pushes or manual runs), and only once the signing secrets exist (see docs/ANDROID.md).
       # A manual run on any other branch only checks that it builds: it never replaces the public APK.
       PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.GOOGLE_SERVICES_JSON != '' }}
