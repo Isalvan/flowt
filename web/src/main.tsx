@@ -49,5 +49,5 @@ const installed='Capacitor' in window||matchMedia('(display-mode: standalone)').
 const moved=import.meta.env.BASE_URL==='/'?oldPathTarget(location.pathname):undefined
 if(moved)history.replaceState(null,'',moved.replace('#',location.search+'#'))
 startErrors(import.meta.env.VITE_SENTRY_DSN,import.meta.env.VITE_RELEASE)
-if(import.meta.env.PROD&&import.meta.env.VITE_DATA_SOURCE==='api'&&!moved&&shouldOpenLanding(new URL(location.href),installed))location.replace('/landing/')
+if(import.meta.env.PROD&&import.meta.env.VITE_DATA_SOURCE==='api'&&!moved&&shouldOpenLanding(new URL(location.href),installed))location.replace('/landing/index.html')
 else void init()
