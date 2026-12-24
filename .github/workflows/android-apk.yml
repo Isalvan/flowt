@@ -108,13 +108,15 @@ jobs:
         run: |
           ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/flowt.apk"
+          # La app instalada lo lee para saber si hay una versión nueva (AutoUpdate.java).
+          echo "{\"versionCode\": $FLOWT_VERSION_CODE}" > "$RUNNER_TEMP/version.json"
       - name: Publish the "android" pre-release
         if: env.PUBLISH == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete android --cleanup-tag --yes || true
-          gh release create android "$RUNNER_TEMP/flowt.apk" \
+          gh release create android "$RUNNER_TEMP/flowt.apk" "$RUNNER_TEMP/version.json" \
             --target "$GITHUB_SHA" --prerelease \
             --title "Flowt para Android (build ${{ github.run_number }})" \
-            --notes "APK de Flowt generado desde ${GITHUB_SHA::7}. Ábrelo desde el móvil, descarga flowt.apk e instálalo encima de la versión anterior."
+            --notes "APK de Flowt generado desde ${GITHUB_SHA::7}. La app instalada se actualiza sola; la primera vez descarga flowt.apk desde el móvil e instálalo encima."

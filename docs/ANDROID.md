@@ -83,3 +83,7 @@ Para firmar en local con la clave de Flowt, define `FLOWT_KEYSTORE_FILE` y `FLOW
 ## iOS
 
 Capacitor también genera la app de iOS desde el mismo código, pero compilarla requiere un Mac con Xcode y una cuenta de Apple Developer (99 $ al año). No está incluida.
+
+## Actualizaciones sin cable
+
+`AutoUpdate.java` mira el `version.json` que se publica junto al APK. Si hay una versión nueva, la instala sola con el móvil en reposo (Android 12 o posterior) y, al abrir la app, ofrece hacerlo ya. La primera vez pide permiso para instalar apps. Las APK hechas a mano (versionCode 1) no se actualizan.
