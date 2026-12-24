@@ -162,7 +162,10 @@ export async function apiRequest<T = unknown>(method: string, path: string, opti
   if (!response.ok) {
     const data = (body && typeof body === 'object' ? body : {}) as { message?: unknown; errors?: unknown };
     const errors = data.errors && typeof data.errors === 'object' ? data.errors as Record<string, string[]> : {};
-    const message = typeof data.message === 'string' && data.message ? data.message : defaultMessage(response.status);
+    // El 429 de Laravel llega en inglés y sin decir cuánto hay que esperar.
+    const wait = Number(response.headers.get('Retry-After'));
+    const message = response.status === 429 ? (wait > 0 ? `Demasiadas solicitudes. Espera ${wait} segundos y vuelve a intentarlo.` : defaultMessage(429))
+      : typeof data.message === 'string' && data.message ? data.message : defaultMessage(response.status);
     if (response.status === 401 || response.status === 419) {
       unauthorizedListeners.forEach(listener => listener(response.status as 401 | 419, path));
     }
