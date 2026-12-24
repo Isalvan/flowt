@@ -71,32 +71,72 @@ function writeDevice(id: string, b: Book) {
 const RECENT_MONTHS = 13
 const isoDay = (d: Date) => d.toISOString().slice(0, 10)
 
-async function snapshot(all: boolean): Promise<ApiSnapshot> {
+type Part = 'wallets' | 'categories' | 'transactions' | 'banks' | 'subscriptions' | 'pending' | 'processed' | 'reviews' | 'configuration' | 'settings' | 'me' | 'connections' | 'questions'
+/** Lo último leído de cada parte, para releer solo lo que cambia: el servidor corta a 120 peticiones por minuto. */
+let cache: {id: string; all: boolean; parts: Partial<Record<Part, unknown>>; read: Partial<Record<Part, number>>} | undefined
+let dirty = new Set<Part>()
+let everything = false
+
+/** Qué partes toca cada recurso que anuncia el servidor (o que acabamos de escribir). */
+const AFFECTS: Record<string, Part[]> = {
+  transactions: ['transactions', 'wallets', 'banks', 'reviews', 'questions'],
+  wallets: ['wallets', 'configuration'],
+  categories: ['categories', 'configuration'],
+  banks: ['banks'],
+  subscriptions: ['subscriptions'],
+  bank_emails: ['pending', 'processed', 'transactions', 'wallets', 'banks'],
+  settings: ['settings', 'me'],
+  connections: ['connections'],
+}
+
+/** Marca qué releer en la próxima carga; lo que no se reconoce obliga a releerlo todo. */
+export function invalidate(resource: string) {
+  const parts = AFFECTS[resource]
+  if (!parts) everything = true
+  else for (const part of parts) dirty.add(part)
+}
+
+async function snapshot(id: string, all: boolean, ticket: number): Promise<ApiSnapshot> {
   const from = new Date(); from.setMonth(from.getMonth() - RECENT_MONTHS); from.setDate(1)
   const optional = <T>(task: Promise<T>, fallback: T) => task.catch(e => {
     if (e instanceof ApiError && (e.status === 401 || e.status === 419)) throw e
     return fallback
   })
-  const [wallets, categories, transactions, banks, subscriptions, pending, processed, reviews, configuration, settings, me, connections, questions] = await Promise.all([
-
-    api.get<{data: ApiWallet[]}>(`${F}/wallets`, {include_inactive: 1}).then(r => r.data),
-    api.get<{data: ApiCategory[]}>(`${F}/categories`).then(r => r.data),
-    getAllPages<ApiTransaction>(`${F}/transactions`, all ? {per_page: 500} : {from: isoDay(from), per_page: 500}, 200),
-    api.get<{data: ApiBank[]}>(`${F}/banks`).then(r => r.data),
-    api.get<{data: ApiSubscription[]}>(`${F}/subscriptions`).then(r => r.data),
-    optional(api.get<{data: ApiBankEmail[]}>(`${F}/mail/emails`, {status: 'needs_review', per_page: 50, include: 'body'}).then(r => r.data), []),
-    optional(api.get<{data: ApiBankEmail[]}>(`${F}/mail/emails`, {status: 'processed', per_page: 50}).then(r => r.data), []),
-    optional(api.get<{data: {items: ApiReviewHistoryItem[]}}>(`${F}/reviews/history`, {limit: 50}).then(r => r.data.items), []),
-    optional(api.get<{data: {configuration: {category_wallets: Record<string, string>}}}>(`${F}/reviews/configuration`).then(r => r.data.configuration.category_wallets ?? {}), {}),
-    optional(api.get<{data: ApiSettings}>(`${F}/settings`).then(r => r.data), null),
-    optional(api.get<{user: ApiUser}>('/api/v1/auth/me').then(r => r.user), getApiSession().user),
-    optional(api.get<{data: ApiConnection[]}>('/api/v1/account/mcp-connections', {application: 'flowt'}).then(r => r.data), []),
-    optional(api.get<{data: ApiReviewQuestions}>(`${F}/reviews/questions`).then(r => r.data), {items: [], errors: []}),
-  ])
+  const loaders = {
+    wallets: () => api.get<{data: ApiWallet[]}>(`${F}/wallets`, {include_inactive: 1}).then(r => r.data),
+    categories: () => api.get<{data: ApiCategory[]}>(`${F}/categories`).then(r => r.data),
+    transactions: () => getAllPages<ApiTransaction>(`${F}/transactions`, all ? {per_page: 500} : {from: isoDay(from), per_page: 500}, 200),
+    banks: () => api.get<{data: ApiBank[]}>(`${F}/banks`).then(r => r.data),
+    subscriptions: () => api.get<{data: ApiSubscription[]}>(`${F}/subscriptions`).then(r => r.data),
+    pending: () => optional(api.get<{data: ApiBankEmail[]}>(`${F}/mail/emails`, {status: 'needs_review', per_page: 50, include: 'body'}).then(r => r.data), []),
+    processed: () => optional(api.get<{data: ApiBankEmail[]}>(`${F}/mail/emails`, {status: 'processed', per_page: 50}).then(r => r.data), []),
+    reviews: () => optional(api.get<{data: {items: ApiReviewHistoryItem[]}}>(`${F}/reviews/history`, {limit: 50}).then(r => r.data.items), []),
+    configuration: () => optional(api.get<{data: {configuration: {category_wallets: Record<string, string>}}}>(`${F}/reviews/configuration`).then(r => r.data.configuration.category_wallets ?? {}), {}),
+    settings: () => optional(api.get<{data: ApiSettings}>(`${F}/settings`).then(r => r.data), null),
+    me: () => optional(api.get<{user: ApiUser}>('/api/v1/auth/me').then(r => r.user), getApiSession().user),
+    connections: () => optional(api.get<{data: ApiConnection[]}>('/api/v1/account/mcp-connections', {application: 'flowt'}).then(r => r.data), []),
+    questions: () => optional(api.get<{data: ApiReviewQuestions}>(`${F}/reviews/questions`).then(r => r.data), {items: [], errors: []}),
+  }
+  const known = cache?.id === id && cache.all === all ? cache : undefined
+  // Sin nada marcado (entrar, volver a la ventana, sondeo) se relee todo.
+  const partial = known && !everything && dirty.size > 0
+  const wanted = partial ? [...dirty] : Object.keys(loaders) as Part[]
+  dirty = new Set(); everything = false
+  let values: unknown[]
+  try { values = await Promise.all(wanted.map(part => loaders[part]())) }
+  catch (e) { for (const part of wanted) dirty.add(part); throw e }
+  const next = known ?? (cache = {id, all, parts: {}, read: {}})
+  // Una lectura que empezó antes no pisa lo que ya trajo otra posterior.
+  wanted.forEach((part, i) => {
+    if ((next.read[part] ?? 0) > ticket) return
+    next.read[part] = ticket
+    next.parts[part] = values[i]
+  })
+  const v = next.parts as {[K in Part]: Awaited<ReturnType<typeof loaders[K]>>}
   return {
-    wallets, categories, transactions, banks, subscriptions,
-    emails: [...pending, ...processed], reviews, questions, categoryWallets: configuration,
-    settings, theme: me?.preferences?.theme ?? null, connections,
+    wallets: v.wallets, categories: v.categories, transactions: v.transactions, banks: v.banks, subscriptions: v.subscriptions,
+    emails: [...v.pending, ...v.processed], reviews: v.reviews, questions: v.questions, categoryWallets: v.configuration,
+    settings: v.settings, theme: v.me?.preferences?.theme ?? null, connections: v.connections,
   }
 }
 
@@ -111,7 +151,7 @@ let complete = false
 
 export async function loadBook(a: Account, all = false): Promise<Loaded> {
   const ticket = ++started
-  const data = await wrap(snapshot(all))
+  const data = await wrap(snapshot(a.id, all, ticket))
   if (ticket < applied && current?.id === a.id) return current
   applied = ticket
   complete = all
@@ -162,6 +202,10 @@ export async function updateBook(a: Account, expected: number, op: (b: Book) => 
     if (draft.settings.theme !== before.settings.theme) await wrap(api.put('/api/v1/account/preferences', {theme: draft.settings.theme}))
     if (remote) await wrap(remote())
     else await wrap(runSteps(steps))
+    // Solo se relee lo que este cambio puede haber movido.
+    const touched = (key: 'subscriptions' | 'categories' | 'mail' | 'connections') => JSON.stringify(before[key]) !== JSON.stringify(draft[key])
+    for (const resource of ['transactions', 'wallets', ...(touched('subscriptions') ? ['subscriptions'] : []), ...(touched('categories') ? ['categories'] : []),
+      ...(touched('mail') ? ['bank_emails'] : []), ...(touched('connections') ? ['connections'] : []), ...(Object.keys(server).length ? ['settings'] : [])]) invalidate(resource)
   } finally {
     // Aunque falle a medias, lo que sí se guardó tiene que verse.
     if (remote || steps.length) current = await loadBook(a, complete)
@@ -179,7 +223,8 @@ const REFRESH_DELAY = 600
 export function watchBook(a: Account, refresh: () => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined
   let closed = false, close = () => {}
-  const stop = onResourceChanged(() => {
+  const stop = onResourceChanged(event => {
+    invalidate(event.resource)
     // Un solo cambio puede avisar de varias cosas a la vez (movimiento, cartera, banco).
     clearTimeout(timer)
     timer = setTimeout(refresh, REFRESH_DELAY)
