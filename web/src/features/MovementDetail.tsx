@@ -1,4 +1,5 @@
 import {useReceipt} from './useReceipt'
+import {RentaPicker} from './Renta'
 import {remote} from '../data/aether/writes'
 import {useState} from 'react'
 import {ArrowLeftRight,Check,ChevronRight,Clock3,ExternalLink,Link2,Mail,PenLine,ReceiptText,Repeat,ScanLine,Sparkles,Tag,Trash2,Undo2,Wallet} from 'lucide-react'
@@ -122,6 +123,7 @@ export default function MovementDetail({id}:{id:string}){
       <KV label="Importe original"><Money cents={m.amount}/></KV>
       <KV label="Importe neto"><Money cents={n}/></KV>
     </div>
+    <RentaPicker m={m}/>
     {m.distribution&&<DistributionView value={m.distribution} title="Reparto registrado"/>}
     {m.pairId&&<Button icon={ArrowLeftRight} onClick={()=>viewMovement(m.pairId!)}>Ver apunte vinculado</Button>}
     {m.ticket&&<Row icon={<Mark icon={ReceiptText}/>} title="Ver ticket" description={m.ticket.people.length?'Repartido entre '+m.ticket.people.length+' personas':m.ticket.merchant} arrow onClick={()=>showTicket(id)}/>}

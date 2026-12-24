@@ -5,7 +5,7 @@ Finanzas personales. Instrucciones para cualquier agente; lo que pida Alvaro en 
 ## Lo vigente
 - `main` es la versión del VPS (`flowt.aetherhub.es`), en modo API contra aether-backend. **Cada push a `main` publica en producción**, y también publica el APK.
 - La versión de Firebase vive en la rama `firebase` y solo recibe arreglos. No hagas `firebase deploy` desde `main`.
-- La app que se publica es `src/`. `web/` es un front nuevo que está parado: no lo toques sin que Alvaro lo pida.
+- La app que se publica es `src/`. `web/` es el rediseño que la va a sustituir: se revisa en la versión de pruebas y no se publica sin el sí de Alvaro.
 - Los saldos los calcula el servidor. El cliente nunca envía un saldo.
 - La previsión de fin de mes, las suscripciones detectadas y el Wrapped se calculan aquí, no en el backend.
 - La marca de Renta que pone Alvaro gana siempre a la que propone Gemini.

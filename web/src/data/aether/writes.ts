@@ -11,7 +11,7 @@
  * no se deducen del diff: la pantalla pasa su llamada explícita (`Remote`).
  */
 import type {Bank, Book, Category, Movement, Subscription, Wallet} from '../../domain/model'
-import {api} from './client'
+import {api, getAllPages} from './client'
 import {apiTransactionId} from './book'
 import type {ApiSubscriptionFrequency} from './types'
 
@@ -238,6 +238,16 @@ export function planWrites(before: Book, after: Book, ctx: WriteContext): Step[]
       if (!other) throw new UnsupportedWrite('Operación interna incompleta.')
       paired.add(other.id)
       const out = m.kind === 'expense' ? m : other, into = m.kind === 'expense' ? other : m
+      if (m.internal === 'withdrawal' && bankId(out.bank)) {
+        // FLOWT-BANCOS-3: con banco es una transferencia a efectivo, para que baje su saldo estimado.
+        if (into.walletId) newCash.delete(into.walletId)
+        add('retirada de efectivo', async () => {
+          const cash = await cashWallet() ?? (await api.post<{data: {id: string}}>(`${F}/wallets`, {name: 'Efectivo', wallet_type: 'cash', allocation_type: 'none'})).data.id
+          await api.post(`${F}/transactions`, {kind: 'transfer', concept: out.concept, amount_minor: out.amount, occurred_at: occurredAt(out.date, out.time),
+            from_wallet_id: ids(out.walletId), to_wallet_id: cash, financial_account_id: bankId(out.bank)})
+        })
+        continue
+      }
       if (m.internal === 'withdrawal') {
         // El servidor crea o reutiliza la cartera de efectivo en la misma operación.
         if (into.walletId && newCash.has(into.walletId)) serverCash.add(into.walletId)
@@ -372,6 +382,15 @@ async function categoryWallet(categoryId: string, walletId: string | undefined) 
   await api.put(`${F}/reviews/category-wallets/${categoryId}`, {wallet_id: walletId ?? null})
 }
 
+export async function withoutBankIds(): Promise<string[]> {
+  const [items, {data: wallets}] = await Promise.all([
+    getAllPages<{id: string; kind: string; entries: {wallet_id: string}[]}>(`${F}/transactions`, {financial_account_id: 'none', per_page: 500}, 200),
+    api.get<{data: {id: string; wallet_type: string}[]}>(`${F}/wallets`, {include_inactive: 1}),
+  ])
+  const cash = new Set(wallets.filter(w => w.wallet_type === 'cash' || w.wallet_type === 'internal').map(w => w.id))
+  return items.filter(t => (t.kind === 'income' || t.kind === 'expense') && !t.entries.every(e => cash.has(e.wallet_id))).map(t => t.id)
+}
+
 async function cashWallet(): Promise<string | undefined> {
   const {data} = await api.get<{data: {id: string; wallet_type: string; is_active: boolean}[]}>(`${F}/wallets`)
   return data.find(w => w.wallet_type === 'cash' && w.is_active)?.id
@@ -409,6 +428,10 @@ export const remote = {
       kind: toIncome ? 'income' : 'expense', category_id: null,
       ...(toIncome ? (rules?.length ? {entries: rules.filter(r => r.amount > 0).map(r => ({wallet_id: r.walletId, amount_minor: r.amount}))} : {}) : {wallet_id: wallet}),
     })
+  },
+  /** Todo el historial sin banco, no solo lo cargado; el efectivo y lo interno nunca llevan banco. */
+  assignAllWithoutBank: (bank: string): Remote => async () => {
+    for (const id of await withoutBankIds()) await api.patch(`${F}/transactions/${id}`, {financial_account_id: bank})
   },
   assignBank: (bank: string, movements: string[]): Remote => async () => {
     for (const id of new Set(movements.map(apiTransactionId))) await api.patch(`${F}/transactions/${id}`, {financial_account_id: bank})

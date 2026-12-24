@@ -1,4 +1,4 @@
-import {UserRound,SlidersHorizontal,Tags,Unplug} from 'lucide-react'
+import {UserRound,SlidersHorizontal,Tags,Unplug,Mail} from 'lucide-react'
 import {useMemo} from 'react'
 import {hasReviews} from '../data/service'
 import {bankWallets} from '../domain/common'
@@ -8,13 +8,15 @@ import {AccountSecurityTab} from './settings/AccountSecurity'
 import {CategoriesTab} from './settings/CategoriesTab'
 import {ConnectionsTab} from './settings/ConnectionsTab'
 import {PreferencesTab} from './settings/PreferencesTab'
+import {MailTab} from './settings/MailTab'
 import './settings.css'
 
-type SettingsTab='cuenta'|'preferencias'|'categorias'|'conexiones'
+type SettingsTab='cuenta'|'correos'|'preferencias'|'categorias'|'conexiones'
 
 const tabAliases:Record<string,SettingsTab>={
   cuenta:'cuenta',
   seguridad:'cuenta',
+  correos:'correos',
   notificaciones:'cuenta',
   atajos:'cuenta',
   preferencias:'preferencias',
@@ -46,6 +48,7 @@ export default function Settings(){
     {key:'cuenta',label:'Cuenta y seguridad',compact:'Cuenta',icon:UserRound},
     {key:'preferencias',label:'Preferencias',icon:SlidersHorizontal},
     {key:'categorias',label:'Categorías',icon:Tags,count:categoryIssues},
+    {key:'correos',label:'Correos del banco',compact:'Correos',icon:Mail},
     {key:'conexiones',label:'Conexiones',icon:Unplug,count:pendingQuestions}
   ]
 
@@ -54,7 +57,9 @@ export default function Settings(){
 
   return <div className="stack settings-page">
     <Sections items={tabs} selected={tab} label="Secciones de ajustes"/>
-    {tab==='preferencias'
+    {tab==='correos'
+      ?<MailTab/>
+      :tab==='preferencias'
       ?<PreferencesTab/>
       :tab==='categorias'
         ?<CategoriesTab/>

@@ -14,7 +14,7 @@ En desarrollo, Vite reenvía `/api`, `/sanctum` y `/broadcasting` a `AETHER_API_
 ```bash
 npm ci
 VITE_DATA_SOURCE=api npm run dev   # contra aether-backend
-npm run typecheck && npm test      # tipos y 105 pruebas
+npm run typecheck && npm test      # tipos y pruebas
 ```
 
 ## Estado de la conexión con aether-backend
@@ -27,5 +27,9 @@ Las operaciones que el servidor calcula con reglas propias pasan su llamada expl
 
 - Solo en este dispositivo: color e icono de carteras y categorías, filtros guardados, horizonte de previsión y avisos leídos.
 - El lector de tickets usa `POST /receipts/scan` (Gemini en el servidor; las fotos de más de 2 MB se reducen antes).
-- Pendiente: PIN del backend (sigue siendo local del dispositivo), tiempo real con Reverb (ahora refresca al volver a la pestaña y cada minuto) y pantalla de consentimiento de MCP.
+- PIN, sesión y tiempo real son los del backend (`pin.ts`, `session.ts`, `realtime.ts`).
+- Permisos de asistentes (`connections.ts`), correos del banco (Ajustes → Correos), Renta (Informes) y retiradas con banco (FLOWT-BANCOS) van como en la app actual.
+- Los hábitos (Análisis → Hábitos) reutilizan los cálculos de `../src/utils` a través de `domain/legacy.ts`.
+- Android: `src/native/` solo se carga dentro de Capacitor. Sentry solo avisa desde la versión publicada.
+- Falta para publicar: que `deploy-vps.yml` y el APK construyan `web/` en vez de la app actual.
 - Publicado bajo una subruta (`vite build --base=/nuevo/`) no registra el service worker, para no pisar el de otra app en la raíz.

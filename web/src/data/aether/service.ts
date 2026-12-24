@@ -1,15 +1,16 @@
 /**
  * Puerto de datos sobre aether-backend: sesión Sanctum por cookie y API REST de Flowt.
  *
- * Fase 1: lectura completa. Las operaciones que cambian dinero todavía no están conectadas
- * y se rechazan con un aviso claro; solo se guardan los ajustes y las preferencias. Así el
- * navegador nunca calcula ni sube saldos: los cálculos siguen siendo los del servidor.
+ * Lee todo el libro del servidor y traduce cada cambio de las pantallas a su llamada (`writes.ts`).
+ * El navegador nunca calcula ni sube saldos: después de cada cambio se vuelven a leer.
  */
 import type {Account, Book, Settings, Ticket} from '../../domain/model'
-import {api, ApiError, apiUpload, getAllPages, onUnauthorized} from './client'
-import {toBook, toConnection, type ApiConnection, type ApiReviewHistoryItem, type ApiSnapshot} from './book'
+import {api, ApiError, apiUpload, getAllPages} from './client'
+import {connectRealtime, onResourceChanged} from './realtime'
+import {getApiSession, loginWithPassword, logoutApi, startGoogleLogin} from './session'
+import {toBook, toConnection, type ApiConnection, type ApiReviewHistoryItem, type ApiReviewQuestions, type ApiSnapshot} from './book'
 import {looksOf, planWrites, runSteps, UnsupportedWrite, type Looks, type Remote, type WriteContext} from './writes'
-import type {ApiApplication, ApiBank, ApiBankEmail, ApiCategory, ApiSettings, ApiSubscription, ApiTransaction, ApiUser, ApiWallet} from './types'
+import type {ApiBank, ApiBankEmail, ApiCategory, ApiSettings, ApiSubscription, ApiTransaction, ApiUser, ApiWallet} from './types'
 
 export const aetherEnabled = import.meta.env.VITE_DATA_SOURCE === 'api'
 
@@ -28,62 +29,29 @@ const wrap = async <T>(task: Promise<T>): Promise<T> => {
   }
 }
 
-export const toAccount = (u: ApiUser): Account => ({id: u.id, name: u.name, email: u.email, mode: u.has_password ? 'password' : 'google'})
+export const toAccount = (u: ApiUser): Account => ({id: u.id, name: u.name, email: u.email, mode: u.has_password ? 'password' : 'google', ...(u.google_linked ? {google: true} : {})})
 
-/** Flowt tiene que estar disponible para la cuenta y activado; si solo está disponible, se activa una vez. */
-async function ensureFlowtActive(): Promise<void> {
-  const {data} = await api.get<{data: (ApiApplication & {activated?: boolean})[]}>('/api/v1/applications')
-  const flowt = data.find(app => app.key === 'flowt')
-  if (!flowt) throw new AetherError('Esta cuenta no tiene acceso a Flowt.', 403)
-  if (flowt.activated) return
-  try { await api.post('/api/v1/applications/flowt/activation') }
-  catch (e) {
-    if (e instanceof ApiError && (e.status === 403 || e.status === 409)) throw new AetherError('Esta cuenta no tiene acceso a Flowt.', 403)
-    throw e
-  }
-}
-
-let user: ApiUser | undefined
-
-export async function currentAccount(): Promise<Account | undefined> {
-  try {
-    const {user: me} = await api.get<{user: ApiUser}>('/api/v1/auth/me')
-    await wrap(ensureFlowtActive())
-    user = me
-    return toAccount(me)
-  } catch (e) {
-    if (e instanceof ApiError && (e.status === 401 || e.status === 419)) return undefined
-    if (e instanceof ApiError) throw new AetherError(e.userMessage, e.status)
-    throw e
-  }
+/** La cuenta abierta según `session.ts`, o el motivo por el que no se ha podido entrar. */
+function signedAccount(): Account {
+  const {status, user, error} = getApiSession()
+  if (status === 'signed-in' && user) return toAccount(user)
+  if (status === 'no-access') throw new AetherError('Esta cuenta no tiene acceso a Flowt.', 403)
+  throw new AetherError(error ?? 'No se ha podido abrir la sesión.', 401)
 }
 
 export async function passwordSignIn(email: string, password: string): Promise<Account> {
-  await wrap(api.post('/api/v1/auth/login', {email: email.trim(), password}))
-  const account = await currentAccount()
-  if (!account) throw new AetherError('No se ha podido abrir la sesión.', 401)
-  return account
+  await wrap(loginWithPassword(email, password))
+  return signedAccount()
 }
 
-/** Google en la web: el backend redirige a Google y vuelve a esta misma dirección con la sesión abierta. */
-export function googleRedirectUrl(intent: 'login' | 'reauth'): string {
-  const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
-  const back = location.origin + location.pathname
-  return `${base}/api/v1/auth/google/redirect?intent=${intent}&return=${encodeURIComponent(back)}`
+/** En la web la página se va a Google y no vuelve de aquí; en la app la sesión se abre en el sitio. */
+export async function googleSignIn(): Promise<Account> {
+  await startGoogleLogin()
+  if (!window.FlowtNative) return new Promise<Account>(() => {})
+  return signedAccount()
 }
 
-export async function googleTokenSignIn(idToken: string, intent: 'login' | 'reauth'): Promise<Account> {
-  await wrap(api.post('/api/v1/auth/google/id-token', {id_token: idToken, intent}))
-  const account = await currentAccount()
-  if (!account) throw new AetherError('No se ha podido abrir la sesión.', 401)
-  return account
-}
-
-export async function signOut(): Promise<void> {
-  try { await api.post('/api/v1/auth/logout') }
-  catch (e) { if (!(e instanceof ApiError) || (e.status !== 401 && e.status !== 419)) throw e }
-  user = undefined
-}
+export const signOut = () => wrap(logoutApi())
 
 /** Ajustes que solo existen en este dispositivo (la API no los guarda). */
 type DeviceOnly = Pick<Settings, 'reference' | 'horizon' | 'readReports' | 'savedFilters' | 'recentNames' | 'notifications'> & Pick<Book, 'dismissedServices' | 'ignoredPrices'> & {looks?: Looks}
@@ -109,7 +77,8 @@ async function snapshot(all: boolean): Promise<ApiSnapshot> {
     if (e instanceof ApiError && (e.status === 401 || e.status === 419)) throw e
     return fallback
   })
-  const [wallets, categories, transactions, banks, subscriptions, pending, processed, reviews, configuration, settings, me, connections] = await Promise.all([
+  const [wallets, categories, transactions, banks, subscriptions, pending, processed, reviews, configuration, settings, me, connections, questions] = await Promise.all([
+
     api.get<{data: ApiWallet[]}>(`${F}/wallets`, {include_inactive: 1}).then(r => r.data),
     api.get<{data: ApiCategory[]}>(`${F}/categories`).then(r => r.data),
     getAllPages<ApiTransaction>(`${F}/transactions`, all ? {per_page: 500} : {from: isoDay(from), per_page: 500}, 200),
@@ -120,25 +89,31 @@ async function snapshot(all: boolean): Promise<ApiSnapshot> {
     optional(api.get<{data: {items: ApiReviewHistoryItem[]}}>(`${F}/reviews/history`, {limit: 50}).then(r => r.data.items), []),
     optional(api.get<{data: {configuration: {category_wallets: Record<string, string>}}}>(`${F}/reviews/configuration`).then(r => r.data.configuration.category_wallets ?? {}), {}),
     optional(api.get<{data: ApiSettings}>(`${F}/settings`).then(r => r.data), null),
-    optional(api.get<{user: ApiUser}>('/api/v1/auth/me').then(r => r.user), user ?? null),
+    optional(api.get<{user: ApiUser}>('/api/v1/auth/me').then(r => r.user), getApiSession().user),
     optional(api.get<{data: ApiConnection[]}>('/api/v1/account/mcp-connections', {application: 'flowt'}).then(r => r.data), []),
+    optional(api.get<{data: ApiReviewQuestions}>(`${F}/reviews/questions`).then(r => r.data), {items: [], errors: []}),
   ])
-  if (me) user = me
   return {
     wallets, categories, transactions, banks, subscriptions,
-    emails: [...pending, ...processed], reviews, categoryWallets: configuration,
+    emails: [...pending, ...processed], reviews, questions, categoryWallets: configuration,
     settings, theme: me?.preferences?.theme ?? null, connections,
   }
 }
 
 export interface Loaded {id: string; version: number; book: Book}
 let version = 0
+/** Una lectura que empezó antes que otra ya aplicada trae datos viejos: se descarta. */
+let started = 0
+let applied = 0
 let current: Loaded | undefined
 let context: WriteContext = {categoryCodes: new Map(), subscriptionCategories: new Map(), receipts: new Set()}
 let complete = false
 
 export async function loadBook(a: Account, all = false): Promise<Loaded> {
+  const ticket = ++started
   const data = await wrap(snapshot(all))
+  if (ticket < applied && current?.id === a.id) return current
+  applied = ticket
   complete = all
   context = {
     categoryCodes: new Map(data.categories.map(c => [c.id, c.code])),
@@ -191,20 +166,38 @@ export async function updateBook(a: Account, expected: number, op: (b: Book) => 
     // Aunque falle a medias, lo que sí se guardó tiene que verse.
     if (remote || steps.length) current = await loadBook(a, complete)
   }
-  if (!remote && !steps.length) current = {id: a.id, version: ++version, book: draft}
+  if (!remote && !steps.length) {
+    applied = ++started
+    current = {id: a.id, version: ++version, book: draft}
+  }
   return current
 }
 
-/** Sin websockets en esta fase: se refresca al volver a la pestaña (store.ts) y cada minuto. */
-export function watchBook(refresh: () => void): () => void {
-  const timer = setInterval(() => { if (!document.hidden) refresh() }, 60_000)
-  const stop = onUnauthorized(() => refresh())
-  return () => { clearInterval(timer); stop() }
+const REFRESH_DELAY = 600
+
+/** Avisos al momento por websocket (Reverb). Sin él, se relee al volver a la ventana y cada minuto. */
+export function watchBook(a: Account, refresh: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let closed = false, close = () => {}
+  const stop = onResourceChanged(() => {
+    // Un solo cambio puede avisar de varias cosas a la vez (movimiento, cartera, banco).
+    clearTimeout(timer)
+    timer = setTimeout(refresh, REFRESH_DELAY)
+  })
+  void connectRealtime(a.id).then(end => { if (closed) end(); else close = end })
+  const poll = import.meta.env.VITE_REVERB_APP_KEY ? undefined : setInterval(() => { if (!document.hidden) refresh() }, 60_000)
+  return () => { closed = true; clearTimeout(timer); clearInterval(poll); stop(); close() }
 }
 
 export async function listConnections() {
   const {data} = await wrap(api.get<{data: ApiConnection[]}>('/api/v1/account/mcp-connections', {application: 'flowt'}))
   return data.map(toConnection)
+}
+
+/** La dirección que se pega en el asistente la da el servidor. */
+export async function connectorUrl(): Promise<string> {
+  const page = await wrap(api.get<{mcp_urls?: Record<string, string>}>('/api/v1/account/mcp-connections', {application: 'flowt'}))
+  return page.mcp_urls?.flowt ?? ''
 }
 
 export async function revokeConnection(id: string): Promise<void> {

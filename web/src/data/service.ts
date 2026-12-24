@@ -9,9 +9,10 @@ import type {Remote} from './aether/writes'
 /** Puerto de datos. El servicio real identifica la cuenta por cookie, nunca por el correo del cliente. */
 export interface Version {id:string;version:number;book:Book}
 export type Operation=(b:Book)=>void
-export type SubscriptionRequest={id:string;app:string;destination:string;write:boolean}
 export interface Security {
   id:string;digest?:string;salt?:string;attempts:number;until:number;credential?:string
+  /** El PIN lo guarda aether-backend; aquí solo se sabe si existe (`digest`). */
+  server?:boolean
 }
 export interface DataService {
   load(a:Account):Promise<Version>
@@ -20,7 +21,6 @@ export interface DataService {
   history(a:Account):Promise<Version>
 }
 export const endpoint=(import.meta.env.VITE_FLOWT_API??'').trim().replace(/\/$/,'')
-export const assistantURL=(import.meta.env.VITE_FLOWT_CONNECTOR??'').trim()
 export const hasReviews=import.meta.env.VITE_FLOWT_REVIEWS!=='false'
 /** Hay un servicio real detrás: el antiguo de `/book` o aether-backend (`VITE_DATA_SOURCE=api`). */
 export const hasService=!!endpoint||aether.aetherEnabled
@@ -117,7 +117,7 @@ const backend:DataService={
   history:a=>aether.loadBook(a,true),
   update:(a,version,op,remote)=>aether.updateBook(a,version,op,remote),
   watch(a,refresh){
-    const stop=aether.watchBook(refresh)
+    const stop=aether.watchBook(a,refresh)
     const stopDevice=watchDevice(a,refresh)
     return ()=>{stop();stopDevice()}
   }
@@ -128,9 +128,8 @@ export const remember=(a?:Account)=>localStorage.setItem(sessionKey,a?(isOnlineA
 export const storedAccount=async():Promise<Account|undefined>=>{
   const id=localStorage.getItem(sessionKey)
   if(aether.aetherEnabled){
-    if(id===demo.id)return demo
-    if(id==='signed-out')return undefined
-    return aether.currentAccount()
+    // Con aether-backend la sesión real la sigue `store.ts` (session.ts); aquí solo cuenta la demo.
+    return id===demo.id?demo:undefined
   }
   if(endpoint&&(!id||id==='service')){
     try{return await api<Account>('/session')}
@@ -163,15 +162,8 @@ declare global {
 }
 export async function googleLogin(purpose:'login'|'recover'):Promise<Account>{
   if(aether.aetherEnabled){
-    const intent=purpose==='login'?'login':'reauth'
-    if(window.FlowtNative){
-      const {token}=await window.FlowtNative.google(purpose)
-      return aether.googleTokenSignIn(token,intent)
-    }
-    // En la web el backend lleva a Google y vuelve aquí con la sesión abierta.
     localStorage.removeItem(sessionKey)
-    location.assign(aether.googleRedirectUrl(intent))
-    return new Promise<Account>(()=>{})
+    return aether.googleSignIn()
   }
   if(!endpoint)return localGoogle
   if(window.FlowtNative){
@@ -207,7 +199,6 @@ export async function readTicket(account:Account,file:File):Promise<Ticket>{
 }
 export const connector={
   list:()=>aether.aetherEnabled?aether.listConnections():api<Connection[]>('/connections'),
-  request:(id:string)=>api<SubscriptionRequest>('/connections/request/'+encodeURIComponent(id)),
-  resolve:(id:string,allow:boolean,write:boolean)=>api<{redirect?:string}>('/connections/request/'+encodeURIComponent(id),'POST',{allow,write}),
+  url:()=>aether.aetherEnabled?aether.connectorUrl():Promise.resolve(''),
   revoke:(id:string)=>aether.aetherEnabled?aether.revokeConnection(id):api<void>('/connections/'+encodeURIComponent(id),'DELETE')
 }

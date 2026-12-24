@@ -1,9 +1,12 @@
-import {useState} from 'react'
+import {useEffect,useState} from 'react'
+import {aetherEnabled} from '../data/aether/service'
+import {isOnlineAccount} from '../data/service'
+import {remote,withoutBankIds} from '../data/aether/writes'
 import {Check,Landmark} from 'lucide-react'
 import {active,defaultWallet,ensure,norm,toMoney} from '../domain/common'
 import {addBank,assignBank,estimate,previewReconcile,reconciliation,reconcile,setReference,withoutBank} from '../domain/banking'
 import {movementBanks} from '../domain/activity'
-import {useBook,closeDialog,commit,message} from '../store'
+import {useAccount,useBook,closeDialog,commit,message} from '../store'
 import {bankCatalog,bankIdentity} from '../data/bankIdentity'
 import {BankWord,bankColors} from '../ui/BankWord'
 import {Amount,Button,Empty,Form,Input,KV,Money,Note,Select} from '../ui/kit'
@@ -58,18 +61,33 @@ export function ReferenceForm({id}:{id:string}){
     <Note tone="neutral">Esta operación solo cambia la referencia del banco. Podrás decidir si quieres ajustar una cartera después.</Note>
   </Form>
 }
+/** Cuántos movimientos sin banco hay en todo el historial del servidor (0 fuera del modo API). */
+export function useHistoryWithoutBank(){
+  const b=useBook(),account=useAccount()
+  const online=aetherEnabled&&isOnlineAccount(account)
+  const [count,setCount]=useState(0)
+  useEffect(()=>{
+    let alive=true
+    if(online)withoutBankIds().then(ids=>{if(alive)setCount(ids.length)},()=>{})
+    return()=>{alive=false}
+  },[online,b.movements])
+  return online?count:0
+}
+
 export function AssignBankForm(){
   const b=useBook()
+  const total=useHistoryWithoutBank()
   const rows=withoutBank(b)
   const [id,set]=useState(b.banks[0]?.id??'')
-  if(!rows.length)return <Empty title="Ya está todo asignado"/>
-  return <Form submit={'Asignar '+readable(rows.length,'movimiento')} onSubmit={async()=>{
+  const count=Math.max(total,rows.length)
+  if(!count)return <Empty title="Ya está todo asignado"/>
+  return <Form submit={'Asignar '+readable(count,'movimiento')} onSubmit={async()=>{
     await commit(d=>{
       const ids=new Set(rows.map(m=>m.id))
       const current=withoutBank(d)
       ensure(current.length===rows.length&&current.every(m=>ids.has(m.id)),'Los movimientos pendientes han cambiado. Revisa la lista actualizada.')
       assignBank(d,id)
-    },'Movimientos asociados al banco')
+    },'Movimientos asociados al banco',false,remote.assignAllWithoutBank(id))
     closeDialog()
   }}>
     <Select label="Banco de destino" value={id} onChange={e=>set(e.target.value)} required>{b.banks.map(bank=><option key={bank.id} value={bank.id}>{bank.name}</option>)}</Select>
