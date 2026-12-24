@@ -14,6 +14,7 @@ import type {Movement} from '../domain/model'
 import {usePrivacySignal} from '../ui/privacySignal'
 import {Coast} from '../ui/Coast'
 import './overview.css'
+import {WrappedBanner} from '../features/wrapped/Wrapped'
 
 function Trend({range:selected,offset}:{range:Range;offset:number}){
   const b=useBook()
@@ -87,6 +88,7 @@ export default function Overview(){
       {label:'Todo el historial',onSelect:()=>choose(1),selected:offset===1,divider:true},{label:'Configurar período',onSelect:()=>go('ajustes',{tab:'preferencias'})}
     ]}><CalendarDays size={16}/><span>{label}</span><ChevronDown size={14}/></Dropdown></HeaderContext>
     <BalanceHero range={range} label={label}/>
+    <WrappedBanner/>
     <div className="overview-grid">
       <Panel className="recent-panel" title="Últimos movimientos" action={<LinkButton onClick={()=>go('movimientos',{from:range.from,to:range.to})}>Ver todos</LinkButton>}>
         {rows.length?<RecentList key={label} rows={rows.slice(0,5)}/>:<Empty title="Sin movimientos en este período"/>}

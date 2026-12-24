@@ -1,5 +1,6 @@
 import {useMemo,useSyncExternalStore} from 'react'
 import {endpoint} from '../../data/service'
+import {previousFilters} from '../../data/aether/previous'
 import type {Settings} from '../../domain/model'
 import {ensure} from '../../domain/common'
 import {commit,getState,notify,useAccount,useBook} from '../../store'
@@ -37,7 +38,14 @@ export function useSavedFilters(){
   }
   const raw=useSyncExternalStore(subscribe,read)
   const legacy=demo||!endpoint?book.settings.savedFilters:undefined
-  const savedFilters=useMemo(()=>raw===null?legacy??[]:parse(raw),[legacy,raw])
+  // Los del front anterior se suman hasta el primer cambio, que ya los deja guardados aquí.
+  const imported=key+'.anterior'
+  const merge=(current:string|null):Presets=>{
+    const own=current===null?legacy??[]:parse(current)
+    if(demo||localStorage.getItem(imported))return own
+    return [...previousFilters(account.id).filter(old=>!own.some(item=>item.id===old.id)),...own]
+  }
+  const savedFilters=useMemo(()=>merge(raw),[legacy,raw,account.id,demo])
 
   async function updateSaved(edit:(items:Presets)=>Presets,message:string){
     const live=getState()
@@ -46,9 +54,8 @@ export function useSavedFilters(){
       await commit(draft=>{draft.settings.savedFilters=edit(draft.settings.savedFilters??[])},message)
       return
     }
-    const current=read()
-    const next=edit(current===null?legacy??[]:parse(current))
-    try{localStorage.setItem(key,JSON.stringify(next))}
+    const next=edit(merge(read()))
+    try{localStorage.setItem(key,JSON.stringify(next));localStorage.setItem(imported,'1')}
     catch{throw new Error('No se pudo guardar el filtro en este dispositivo. Revisa el almacenamiento del navegador.')}
     window.dispatchEvent(new Event(changed))
     notify(message)

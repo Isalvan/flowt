@@ -4,7 +4,7 @@ export const demo:Account={id:'demo',mode:'demo',name:'Clara Martín',email:'cla
 export const localGoogle:Account={id:'sample-google',mode:'google',name:'Álex Costa',email:'alex@ejemplo.test'}
 export const localPass:Account={id:'sample-pass',mode:'password',name:'Mar Vidal',email:'mar@ejemplo.test'}
 export const colors=['#416aee','#4a89e3','#e98456','#9179dc','#e9a932','#d26592','#649ce5','#a47bcf','#d95555','#708196']
-export const walletIcons=['Wallet','House','Plane','ShieldCheck','Repeat','Banknote','ShoppingBag','Car','Palmtree','GraduationCap','Heart','Baby','Bike','BriefcaseBusiness','PiggyBank','Utensils','Music','Gamepad2','Gift','Coffee','ShoppingBasket','TrainFront','Stethoscope','TreePalm','Camera','Dog','Monitor','Dumbbell','Landmark','ReceiptText']
+export const walletIcons=['Wallet','House','Plane','ShieldCheck','Repeat','Banknote','ShoppingBag','Car','Palmtree','GraduationCap','Heart','Baby','Bike','BriefcaseBusiness','PiggyBank','Utensils','Music','Gamepad2','Gift','Coffee','ShoppingBasket','TrainFront','Stethoscope','TreePalm','Camera','Dog','Monitor','Dumbbell','Landmark','ReceiptText','CreditCard','User','Lock','WalletCards']
 export {bankCatalog} from './bankIdentity'
 export const categories:Category[]=[
   {id:'home',name:'Vivienda',kind:'expense',icon:'House',color:'#3e61e3',walletId:'home'},
