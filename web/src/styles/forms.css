@@ -54,7 +54,7 @@ select{cursor:pointer;text-overflow:ellipsis}
 .form-actions>*:nth-last-child(3){margin-right:auto}
 .scrim{position:fixed;inset:0;background:#091c2780;z-index:500;backdrop-filter:blur(3px);animation:appear .14s ease-out}
 .scrim.stacked{background:#071d2a4d;backdrop-filter:blur(2px)}
-.dialog{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(510px,calc(100vw - 36px));max-height:calc(100dvh - 60px);padding:0;border:1px solid var(--line);border-radius:22px;background:var(--paper);box-shadow:var(--shadow);z-index:500;display:flex;flex-direction:column;overflow:hidden;animation:open-dialog .19s cubic-bezier(.16,1,.3,1)}
+.dialog{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(510px,calc(100vw - 36px));max-height:calc(100dvh - 60px - 2 * env(safe-area-inset-top));padding:0;border:1px solid var(--line);border-radius:22px;background:var(--paper);box-shadow:var(--shadow);z-index:500;display:flex;flex-direction:column;overflow:hidden;animation:open-dialog .19s cubic-bezier(.16,1,.3,1)}
 .dialog.narrow{width:min(425px,calc(100vw - 36px))}.dialog.wide{width:min(670px,calc(100vw - 36px))}.dialog.large{width:min(880px,calc(100vw - 36px))}
 @keyframes open-dialog{from{opacity:0;transform:translate(-50%,calc(-50% + 10px)) scale(.99)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
 .dialog-head{display:flex;align-items:center;gap:8px;flex-shrink:0;padding:17px 18px 15px 24px}
@@ -82,7 +82,7 @@ select{cursor:pointer;text-overflow:ellipsis}
 @media(max-width:760px){.toast{bottom:calc(90px + env(safe-area-inset-bottom))}.segmented.tabs{gap:18px}.menu-item{padding:12px}.menu{min-width:223px}.small-select>select{font-size:12.5px}}
 @media(max-width:540px){
   .scrim{backdrop-filter:blur(2px)}
-  .dialog,.dialog.narrow,.dialog.large,.dialog.wide{width:100%;top:auto;bottom:0;transform:none;left:0;max-height:94dvh;border-radius:22px 22px 0 0;border:0;animation:sheet-up .24s cubic-bezier(.2,.8,.2,1)}
+  .dialog,.dialog.narrow,.dialog.large,.dialog.wide{width:100%;top:auto;bottom:0;transform:none;left:0;max-height:min(94dvh,calc(100dvh - env(safe-area-inset-top) - 8px));border-radius:22px 22px 0 0;border:0;animation:sheet-up .24s cubic-bezier(.2,.8,.2,1)}
   .dialog-head{padding:14px 13px 10px 19px}.dialog-head h2{font-size:19px}
   .dialog-body{padding:6px 19px max(21px,env(safe-area-inset-bottom))}
   .dialog-body>.form>.form-actions{padding-bottom:max(16px,env(safe-area-inset-bottom))}.form-actions>.btn{flex:1}

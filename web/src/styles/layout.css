@@ -68,3 +68,9 @@
 @media(max-width:760px){.menu kbd{display:none}.mobile-menu .nav-item{height:42px}.bottom-nav{padding-block:9px calc(9px + env(safe-area-inset-bottom))}}
 @media(max-height:710px) and (min-width:761px){.nav-item{height:35px}.brand-line{height:68px}.side-nav{gap:7px}.side-nav>div+div{padding-top:8px}}
 @media(min-width:761px) and (max-width:1060px){.sidebar .nav-item,.collapsed .sidebar .nav-item{position:relative}.sidebar .nav-item b{display:grid;position:absolute;right:2px;top:1px;font-size:10px;height:16px;min-width:16px}}
+
+/* La app Android (y la web instalada en iOS) dibuja debajo de la barra de estado (viewport-fit=cover):
+   se deja su hueco arriba y una franja fija para que lo que se desplaza no pase bajo los avisos. */
+.workspace-body{padding-top:env(safe-area-inset-top)}
+.sidebar{padding-top:env(safe-area-inset-top)}
+body::before{content:'';position:fixed;top:0;inset-inline:0;height:env(safe-area-inset-top);background:var(--bg);z-index:130;pointer-events:none}
