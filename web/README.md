@@ -26,6 +26,8 @@ npm run typecheck && npm test      # tipos y pruebas
 Las operaciones que el servidor calcula con reglas propias pasan su llamada explícita (`remote` en `writes.ts`): traspasos, préstamos, retirar una cartera, cubrir el saldo mínimo, devolver una deuda, reasignar un gasto y convertir un movimiento.
 
 - Solo en este dispositivo: color e icono de carteras y categorías, filtros guardados, horizonte de previsión y avisos leídos.
+- Del front anterior (`data/aether/previous.ts`): el color de cada cartera (por posición) y su icono (por nombre), los filtros guardados, las sugerencias descartadas, las personas de los tickets y los Wrapped ya vistos.
+- El Wrapped en historias (`features/wrapped/`) usa los cálculos de `../src/utils/wrapped`. `utilities.css` son las clases de Tailwind que necesita, generadas una vez.
 - El lector de tickets usa `POST /receipts/scan` (Gemini en el servidor; las fotos de más de 2 MB se reducen antes).
 - PIN, sesión y tiempo real son los del backend (`pin.ts`, `session.ts`, `realtime.ts`).
 - Permisos de asistentes (`connections.ts`), correos del banco (Ajustes → Correos), Renta (Informes) y retiradas con banco (FLOWT-BANCOS) van como en la app actual.

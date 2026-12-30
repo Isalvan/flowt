@@ -1,8 +1,8 @@
-import {Wallet,House,Plane,ShieldCheck,Repeat,Banknote,ShoppingBag,Car,Palmtree,GraduationCap,Heart,Baby,Bike,BriefcaseBusiness,PiggyBank,Utensils,Music,Gamepad2,Gift,Coffee,ShoppingBasket,TrainFront,Stethoscope,TreePalm,Camera,Dog,Monitor,Dumbbell,Landmark,ReceiptText,ArrowRightLeft,ArrowDownLeft,ArrowUpRight,ArrowDownToLine,ShoppingCart,Ticket,Tag,Box,type LucideIcon} from 'lucide-react'
+import {Wallet,House,Plane,ShieldCheck,Repeat,Banknote,ShoppingBag,Car,Palmtree,GraduationCap,Heart,Baby,Bike,BriefcaseBusiness,PiggyBank,Utensils,Music,Gamepad2,Gift,Coffee,ShoppingBasket,TrainFront,Stethoscope,TreePalm,Camera,Dog,Monitor,Dumbbell,Landmark,ReceiptText,ArrowRightLeft,ArrowDownLeft,ArrowUpRight,ArrowDownToLine,ShoppingCart,Ticket,Tag,Box,CreditCard,User,Lock,WalletCards,type LucideIcon} from 'lucide-react'
 import type { CSSProperties } from 'react'
 import {norm} from '../domain/common'
 import {Glyph,glyphs} from './glyphs'
-const items:Record<string,LucideIcon>={Wallet,House,Plane,ShieldCheck,Repeat,Banknote,ShoppingBag,Car,Palmtree,GraduationCap,Heart,Baby,Bike,BriefcaseBusiness,PiggyBank,Utensils,Music,Gamepad2,Gift,Coffee,ShoppingBasket,TrainFront,Stethoscope,TreePalm,Camera,Dog,Monitor,Dumbbell,Landmark,ReceiptText,ArrowRightLeft,ArrowDownLeft,ArrowUpRight,ArrowDownToLine,ShoppingCart,Ticket,Tag,Box}
+const items:Record<string,LucideIcon>={Wallet,House,Plane,ShieldCheck,Repeat,Banknote,ShoppingBag,Car,Palmtree,GraduationCap,Heart,Baby,Bike,BriefcaseBusiness,PiggyBank,Utensils,Music,Gamepad2,Gift,Coffee,ShoppingBasket,TrainFront,Stethoscope,TreePalm,Camera,Dog,Monitor,Dumbbell,Landmark,ReceiptText,ArrowRightLeft,ArrowDownLeft,ArrowUpRight,ArrowDownToLine,ShoppingCart,Ticket,Tag,Box,CreditCard,User,Lock,WalletCards}
 export const shade=(color?:string)=>({'--hue':color??'#416aee'}) as CSSProperties
 export function Mark({icon,color,size=40,round=false}:{icon?:string|LucideIcon;color?:string;size?:number;round?:boolean}){
   if(!round&&typeof icon==='string'&&Object.hasOwn(glyphs,icon))return <Glyph icon={icon} color={color} size={size}/>

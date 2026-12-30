@@ -50,7 +50,7 @@ function useShortcuts(){
       if(e.metaKey||e.ctrlKey)return
       const action=shortcuts.find(a=>a[0]===e.key.toUpperCase())
       if(!action)return
-      if(panels.length&&action[0]!=='P')return
+      if((panels.length||document.querySelector('.wr-root'))&&action[0]!=='P')return
       e.preventDefault()
       if(status==='locked')lock(action[0]==='P'?undefined:action[2])
       else action[2]()

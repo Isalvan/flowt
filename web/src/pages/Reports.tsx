@@ -6,6 +6,7 @@ import {Sections} from '../ui/sections'
 import {RecapsSection} from './reports/RecapsSection'
 import {ExportSection} from './reports/ExportSection'
 import {RentaSection} from './reports/RentaSection'
+import {WrappedBanner} from '../features/wrapped/Wrapped'
 import './reports.css'
 
 export default function Reports(){
@@ -33,6 +34,6 @@ export default function Reports(){
       ? <ExportSection/>
       : tab==='renta'
       ? <HistoryGate><RentaSection/></HistoryGate>
-      : <HistoryGate><RecapsSection list={summaryList} readIds={readIds}/></HistoryGate>}
+      : <HistoryGate><WrappedBanner always/><RecapsSection list={summaryList} readIds={readIds}/></HistoryGate>}
   </div>
 }

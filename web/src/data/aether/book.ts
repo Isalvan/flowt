@@ -10,7 +10,8 @@ import type {
   Bank, Book, Category, ChangeSet, Compensation, Connection, Kind, Mail, Movement, Revision,
   Settings, Source, Subscription, Ticket, Wallet, WalletKind,
 } from '../../domain/model'
-import {colors, newSettings, walletIcons} from '../catalog'
+import {colors, newSettings} from '../catalog'
+import {previousLook} from './previous'
 import type {
   ApiBank, ApiBankEmail, ApiCategory, ApiReceipt, ApiSettings, ApiSubscription, ApiSubscriptionFrequency,
   ApiTransaction, ApiWallet,
@@ -123,8 +124,6 @@ export function toCategory(c: ApiCategory, walletId?: string): Category {
 const walletKind: Record<ApiWallet['wallet_type'], WalletKind> = {
   standard: 'bank', primary: 'bank', subscriptions: 'subscriptions', cash: 'cash', internal: 'internal',
 }
-const defaultWalletIcon: Record<WalletKind, string> = {bank: 'Wallet', cash: 'Banknote', subscriptions: 'Repeat', internal: 'Landmark'}
-
 export function toWallet(w: ApiWallet, index: number): Wallet {
   const kind = walletKind[w.wallet_type]
   const rule: Wallet['rule'] = w.allocation_type === 'fixed'
@@ -138,8 +137,7 @@ export function toWallet(w: ApiWallet, index: number): Wallet {
     kind,
     active: w.is_active,
     balance: w.balance_minor,
-    color: colors[index % colors.length],
-    icon: kind === 'bank' && index > 0 ? walletIcons[stableIndex(w.id, walletIcons.length)] : defaultWalletIcon[kind],
+    ...previousLook(w, index),
     ...(w.wallet_type === 'primary' ? {main: true} : {}),
     ...(w.allocation_type === 'remainder' ? {remainder: true} : {}),
     rule,
@@ -378,6 +376,10 @@ export function toBook(snapshot: ApiSnapshot, previous?: Book): Book {
   const posted = snapshot.transactions.filter(t => t.status !== 'voided')
   const sortedWallets = [...snapshot.wallets].sort((a, b) => a.sort_order - b.sort_order)
 
+  // El color va por posición entre las carteras activas, como en el front anterior.
+  const activeIds = sortedWallets.filter(w => w.is_active).map(w => w.id)
+  const position = (w: ApiWallet, i: number) => (w.is_active ? activeIds.indexOf(w.id) : i)
+
   const compensations: Compensation[] = []
   const dismissedDuplicates = new Set<string>()
   const dismissedPairs = new Set<string>()
@@ -392,7 +394,7 @@ export function toBook(snapshot: ApiSnapshot, previous?: Book): Book {
   }
 
   return {
-    wallets: sortedWallets.map((w, i) => toWallet(w, i)),
+    wallets: sortedWallets.map((w, i) => toWallet(w, position(w, i))),
     categories: snapshot.categories.map(c => toCategory(c, snapshot.categoryWallets[c.id] ?? (c.code ? snapshot.categoryWallets[c.code] : undefined))),
     movements: posted.flatMap(tx => toMovements(tx, walletMap)),
     compensations,
