@@ -102,3 +102,6 @@
  50%,95%{opacity:1}
  100%{offset-distance:100%;opacity:0}
 }
+
+/* Durante la marea la escena se queda quieta: animarla a la vez que se repinta partía los fotogramas a la mitad en el móvil. */
+.changing .coast *{animation-play-state:paused!important}
