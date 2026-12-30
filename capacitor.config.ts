@@ -23,8 +23,8 @@ const config: CapacitorConfig = {
   },
   plugins: {
     SystemBars: {
-      // The page does not draw under the status and navigation bars (no viewport-fit=cover),
-      // so Android pads the web view instead of the layout having to.
+      // web/ declares viewport-fit=cover, so on WebView 140+ the page draws under the system bars
+      // and clears them with env(safe-area-inset-*); older WebViews are padded by Android.
       insetsHandling: 'native',
     },
     SplashScreen: {
